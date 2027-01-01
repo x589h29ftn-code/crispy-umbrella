@@ -37,7 +37,7 @@ class App:
         "summarize", "choose_summary", "delete_summary", "mindmap", "ask", "clear_chat",
         "write_summary", "save_style", "delete_style", "find_actions", "save_action", "delete_action",
         "add_files", "make_backup", "export_word",
-        "lock", "unlock", "recover", "prepare_password", "protect", "unprotect", "change_password",
+        "lock", "unlock", "recover", "prepare_password", "protect", "unprotect", "change_password", "prepare_renewal",
     }
     WHILE_LOCKED = {"state", "lock", "unlock", "recover", "choose_root"}  # fmt: skip
 
@@ -53,7 +53,7 @@ class App:
             self.settings.set("root", None)
             self.library = Library(self.settings.root)
         self.locked = self.library.vault.active
-        self._new_password: tuple[str, str] | None = None
+        self._new_password: tuple[str, str, bool] | None = None
         self._wrong, self._wait_until = 0, 0.0
         self._guess_lock = threading.Lock()
         self.keys = storage.load_keys()
@@ -165,20 +165,31 @@ class App:
         if self.library.vault.active:
             raise PlaudError("Er is al een wachtwoord.")
         vault.check_new(password)
-        self._new_password = (password, vault.new_code())
+        self._new_password = (password, vault.new_code(), False)
+        return self._new_password[1]
+
+    def prepare_renewal(self, old: str, password: str) -> str:
+        """Voor als het wachtwoord gelekt kan zijn: nieuwe sleutel, nieuw wachtwoord en nieuwe herstelcode."""
+        vault.check_new(password)
+        if old == password:
+            raise PlaudError("Kies een ander wachtwoord dan je nu hebt.")
+        self._guess(old)
+        self._new_password = (password, vault.new_code(), True)
         return self._new_password[1]
 
     def protect(self, last_part: str) -> None:
         if not self._new_password:
             raise PlaudError("Kies eerst een wachtwoord.")
-        password, code = self._new_password
+        password, code, renew = self._new_password
         if vault._code(last_part) != vault._code(code)[-4:]:
             raise PlaudError("Dat zijn niet de laatste vier tekens van de herstelcode. Er is nog niets veranderd.")
 
         def work() -> str:
             with self.library.lock:
-                self.library.vault.create(password, code)
+                (self.library.vault.renew if renew else self.library.vault.create)(password, code)
             self._new_password = None
+            if renew:
+                return self._finish_renewal()
             self.library.convert(True, lambda done: self._job.update(progress=done))
             return "Alles is versleuteld"
 
@@ -217,9 +228,16 @@ class App:
             self.library._details.clear()
             self.locked = False
         self._wake.set()
+        if self.library.vault.renewing and not self._job["busy"]:
+            self._start_job("Verder met opnieuw versleutelen…", self._finish_renewal)
+            return
         # Wat in Verkenner is toegevoegd, of door een onderbreking nog leesbaar was, alsnog versleutelen.
         if not self._job["busy"] and not self.library.all_sealed():
             self._start_job("Opnames versleutelen…", self._seal_rest)
+
+    def _finish_renewal(self) -> str:
+        self.library.renew(lambda done: self._job.update(progress=done))
+        return "Alles is opnieuw versleuteld"
 
     def _seal_rest(self) -> str:
         self.library.convert(True, lambda done: self._job.update(progress=done))
@@ -554,10 +572,12 @@ class App:
             return False
 
         def work() -> str:
-            target, copied = files.backup(
+            target, copied, aside = files.backup(
                 self.library.root, Path(chosen[0]), lambda done: self._job.update(progress=done)
             )
             self.settings.set("backup", {"path": str(target.parent), "time": int(time.time())})
+            if aside:
+                return f"Nieuwe back-up klaar. De vorige heet nu “{aside.name}”; wis die als de nieuwe goed is"
             return f"Back-up klaar: {copied} bestanden bijgewerkt" if copied else "Back-up was al helemaal bij"
 
         self._start_job("Back-up maken…", work)

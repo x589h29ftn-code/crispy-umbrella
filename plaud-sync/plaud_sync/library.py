@@ -133,10 +133,52 @@ class Library:
                     found.append(path)
         return found
 
+    def _sealed_files(self) -> list[Path]:
+        """Ook losse versleutelde bestanden, bijvoorbeeld een transcript waarvan de opname al weg is."""
+        found = []
+        for folder, _, files in os.walk(self.root):
+            for path in (Path(folder, name) for name in files):
+                try:
+                    with open(path, "rb") as f:
+                        if is_sealed(f.read(HEAD)):
+                            found.append(path)
+                except FileNotFoundError:
+                    pass
+                except OSError as e:  # niet stil overslaan: zonder sleutel is het straks onleesbaar
+                    raise _busy("Lezen") from e
+        return found
+
+    def renew(self, progress) -> None:
+        """Zet alles over naar de nieuwe sleutel. Gaat na een onderbreking verder waar het was."""
+
+        def one_pass(report) -> None:
+            files = self._sealed_files()
+            for number, path in enumerate(files, 1):
+                with self.lock:
+                    try:
+                        stat, data = path.stat(), path.read_bytes()
+                        if not self.vault.is_current(data):
+                            try:
+                                plain = self.vault.open(data)
+                            except PlaudError:  # past op geen van beide sleutels: was al beschadigd
+                                continue
+                            write_atomic(path, self.vault.seal(plain, sealed_duration(data[:HEAD])))
+                            os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+                    except FileNotFoundError:
+                        pass
+                    except OSError as e:
+                        raise _busy("Opnieuw versleutelen") from e
+                report(number / len(files))
+
+        one_pass(progress)
+        with self.lock:  # wat intussen is verplaatst, en dan pas de oude sleutel weg
+            one_pass(lambda done: None)
+            self.vault.finish_renewal()
+
     def convert(self, seal: bool, progress) -> int:
         """Versleutelt alles wat nog leesbaar is, of maakt alles weer leesbaar. Mag onderbroken worden."""
         changed, damaged = 0, []
-        files = self._belongings()
+        files = self._belongings() if seal else self._sealed_files()
         for number, path in enumerate(files, 1):
             with self.lock:
                 try:
@@ -163,18 +205,11 @@ class Library:
             raise PlaudError(f"{len(damaged)} bestand(en) zijn beschadigd, zoals “{damaged[0]}”. De rest is gelukt.")
         return changed
 
-    def _sealed(self) -> set[bool]:
-        found = set()
-        for path in self._belongings():
-            with open(path, "rb") as f:
-                found.add(is_sealed(f.read(HEAD)))
-        return found
-
     def all_readable(self) -> bool:
-        return True not in self._sealed()
+        return not self._sealed_files()
 
     def all_sealed(self) -> bool:
-        return False not in self._sealed()
+        return not set(self._belongings()) - set(self._sealed_files())
 
     # --- lezen ---------------------------------------------------------------------------
 

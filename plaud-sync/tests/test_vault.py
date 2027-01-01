@@ -88,7 +88,8 @@ def test_recovery_change_and_guessing(safe):
             safe.change_password(SECRET, "maakt niet uit")
     with pytest.raises(PlaudError, match="Wacht nog"):
         safe.unlock("nog een nieuw")
-    for weak in ("kort", "12345678", "aaaaaaaaaa"):
+    for weak in ("kort", "01-01-1980", "1234567890", "9876543210", "0612345678", "1501198012", "1980011512", "1111111111",
+                 "Welkom2026!", "Accountant1", "aaaaaaaaaa"):  # fmt: skip
         with pytest.raises(PlaudError):
             vault.check_new(weak)
 
@@ -127,6 +128,81 @@ def test_lost_or_damaged_files_never_destroy_anything(safe):
     (safe.library.root / vault.NAME).write_text("onzin")
     safe.library.vault.copy.write_text("onzin")
     assert app_module.App().locked
+
+
+def test_strong_ones_are_accepted():
+    for good in ("7305918264", "paard tafel regen kaars", "fietsbel 42"):
+        vault.check_new(good)
+
+
+def test_orphans_survive_turning_off(safe):
+    safe.library.path(safe.one).unlink()  # alleen de opname in Verkenner gewist
+    safe.unprotect(SECRET)
+    assert job(safe)["error"] is None
+    text = safe.library.path(safe.one).with_suffix(".txt").read_bytes()
+    assert not vault.is_sealed(text)
+
+
+NEW = "paard tafel regen kaars"
+
+
+def test_renewal_replaces_key_password_and_code(safe, tmp_path):
+    before, old_code = disk(safe), safe.code
+    usb = tmp_path / "usb"
+    usb.mkdir()
+    safe.window = Window([str(usb)], [str(usb)])
+    safe.make_backup()
+    job(safe)
+    orphan = safe.library.root / "Nieuw" / "wees.txt"
+    orphan.write_bytes(safe.library.vault.seal(b"losse tekst"))
+    with pytest.raises(PlaudError, match="klopt niet"):
+        safe.prepare_renewal("fout fout fout", NEW)
+    times = safe.state()["recordings"][0]["time"]
+    code = safe.prepare_renewal(SECRET, NEW)
+    assert disk(safe)[safe.library.root / vault.NAME] == before[safe.library.root / vault.NAME]
+    safe.protect(code[-4:])
+    assert job(safe)["message"] == "Alles is opnieuw versleuteld"
+    after = disk(safe)
+    assert all(after[p] != data for p, data in before.items() if p.name != "eigen notitie.txt")
+    assert "previous" not in json.loads(after[safe.library.root / vault.NAME])
+    new = app_module.App()
+    for action, args in (("unlock", [SECRET]), ("recover", [old_code, "nog een ander woord"])):
+        assert "klopt niet" in new.call(action, args)["error"]
+    new.unlock(NEW)
+    assert "Geheime" in json.dumps(new.detail(safe.one)) and new.library.read(orphan) == b"losse tekst"
+    assert new.state()["recordings"][0]["time"] == times
+
+    safe.make_backup()  # andere sleutel: de vorige back-up blijft apart en heel
+    assert "vorige heet nu" in job(safe)["message"]
+    [aside] = [p for p in usb.iterdir() if "oud" in p.name]
+    other = app_module.App()
+    other.window = Window([str(aside)])
+    other.choose_root()
+    other.unlock(SECRET)
+    assert "Geheime" in json.dumps(other.detail(safe.one))
+
+
+def test_renewal_survives_a_power_cut(safe, monkeypatch):
+    from plaud_sync import library
+
+    real, count = library.write_atomic, []
+
+    def failing(path, data):
+        count.append(path)
+        if len(count) == 3:
+            raise OSError("stroom weg")
+        real(path, data)
+
+    code = safe.prepare_renewal(SECRET, NEW)
+    monkeypatch.setattr(library, "write_atomic", failing)
+    safe.protect(code[-4:])
+    assert job(safe)["error"]
+    monkeypatch.setattr(library, "write_atomic", real)
+    assert safe.detail(safe.one)["lines"]  # half over, toch alles leesbaar
+    new = app_module.App()
+    new.unlock(NEW)
+    assert job(new)["message"] == "Alles is opnieuw versleuteld" and not new.library.vault.renewing
+    assert "Geheime" in json.dumps(new.detail(safe.one)) and new.library.audio(safe.one)
 
 
 def test_backup_opens_elsewhere(safe, tmp_path, monkeypatch):

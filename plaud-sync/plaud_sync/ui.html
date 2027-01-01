@@ -180,7 +180,7 @@ dialog { margin: auto; border: 1px solid var(--line); border-radius: 12px; backg
     <select data-option="quality" aria-label="Kwaliteit"><option value="max">Maximaal (langzaamst, 3,1 GB)</option><option value="best">Hoog (aanbevolen, 1,6 GB)</option><option value="fast">Snel, minder nauwkeurig (0,5 GB)</option></select><span id="models" class="dim small"></span></div></div>
   <div class="set"><b>Uiterlijk</b><div><select data-option="theme" aria-label="Uiterlijk"><option value="dark">Donker</option><option value="light">Licht</option><option value="system">Zoals Windows</option></select></div></div>
   <div class="set"><b>Wachtwoord</b><div><span id="guard-state" class="dim"></span>
-    <div class="row" style="margin-top:8px"><button type="button" id="guard-on" class="primary">Wachtwoord instellen</button><button type="button" id="guard-change">Wijzigen</button><button type="button" id="guard-off" class="danger">Uitzetten</button>
+    <div class="row" style="margin-top:8px"><button type="button" id="guard-on" class="primary">Wachtwoord instellen</button><button type="button" id="guard-change">Wijzigen</button><button type="button" id="guard-renew">Alles opnieuw versleutelen</button><button type="button" id="guard-off" class="danger">Uitzetten</button>
     <select data-option="autolock" aria-label="Automatisch vergrendelen"><option value="5">Vergrendelen na 5 minuten</option><option value="15">Vergrendelen na 15 minuten</option><option value="60">Vergrendelen na een uur</option><option value="0">Niet vanzelf vergrendelen</option></select></div></div></div>
   <div class="set"><b>Opnames staan in</b><div><span id="root" style="overflow-wrap:anywhere"></span><div class="row" style="margin-top:8px"><button type="button" id="choose-root">Andere map kiezen</button></div></div></div>
   <div class="set"><b>Back-up</b><div><span id="backup-state" class="dim"></span><div class="row" style="margin-top:8px"><button type="button" id="backup">Back-up maken</button></div></div></div>
@@ -266,17 +266,18 @@ function secret(label) { return el('input', {type: 'password', placeholder: labe
 async function newPassword(title, first, last) {  // vraagt twee keer hetzelfde; blijft open tot het klopt
   for (let problem = ''; ;) {
     const one = secret('Nieuw wachtwoord of pincode'), two = secret('Nog een keer'), before = first && (first === 'code' ? el('input', {placeholder: 'Herstelcode', 'aria-label': 'Herstelcode', autocomplete: 'off', spellcheck: false}) : secret('Huidig wachtwoord'));
-    if (!await dialog(title, problem || 'Minstens 8 tekens; alleen cijfers mag ook. Een zin van een paar woorden is het sterkst.', el('div', {className: 'fields'}, before, one, two), 'Verder')) return false;
+    if (!await dialog(title, problem || 'Minstens 10 tekens. Vier of vijf willekeurige woorden is het sterkst. Alleen cijfers mag, maar is makkelijker te raden.', el('div', {className: 'fields'}, before, one, two), 'Verder')) return false;
     if (one.value !== two.value) { problem = 'De twee wachtwoorden zijn niet hetzelfde.'; continue; }
     try { await last(one.value, before?.value); return true; } catch (e) { problem = e.message; }
   }
 }
-async function guardOn() {
+async function guardOn(renew) {
   let code;
-  if (!await newPassword('Wachtwoord instellen', null, async password => { code = await call('prepare_password', password); })) return;
+  if (!await (renew ? newPassword('Alles opnieuw versleutelen', 'old', async (password, old) => { code = await call('prepare_renewal', old, password); })
+    : newPassword('Wachtwoord instellen', null, async password => { code = await call('prepare_password', password); }))) return;
   for (let problem = ''; ;) {
     const end = el('input', {maxLength: 4, placeholder: 'Laatste 4 tekens', 'aria-label': 'Laatste 4 tekens van de herstelcode', autocomplete: 'off', spellcheck: false});
-    if (!await dialog('Schrijf deze herstelcode op', 'Ben je je wachtwoord kwijt, dan kom je alleen hiermee nog bij je opnames. Niemand kan hem opnieuw voor je maken. Bewaar hem op papier, niet op deze pc.', el('div', {className: 'fields'}, el('div', {className: 'code', textContent: code}), problem && el('span', {className: 'error', textContent: problem}), end), 'Versleutelen')) return;
+    if (!await dialog(renew ? 'Schrijf je nieuwe herstelcode op' : 'Schrijf deze herstelcode op', (renew ? 'Je oude herstelcode werkt straks niet meer. ' : '') + 'Ben je je wachtwoord kwijt, dan kom je alleen hiermee nog bij je opnames. Niemand kan hem opnieuw voor je maken. Bewaar hem op papier, niet op deze pc.', el('div', {className: 'fields'}, el('div', {className: 'code', textContent: code}), problem && el('span', {className: 'error', textContent: problem}), end), 'Versleutelen')) return;
     try { await call('protect', end.value); await refresh(); return; } catch (e) { problem = e.message; }
   }
 }
@@ -679,9 +680,9 @@ function renderJobs() {
 }
 function renderSettings() {
   $('root').textContent = state.root;
-  $('lock-now').hidden = $('guard-change').hidden = $('guard-off').hidden = !state.protected; $('guard-on').hidden = state.protected;
+  $('lock-now').hidden = $('guard-change').hidden = $('guard-renew').hidden = $('guard-off').hidden = !state.protected; $('guard-on').hidden = state.protected;
   document.querySelector('[data-option=autolock]').hidden = !state.protected;
-  $('guard-on').disabled = $('guard-off').disabled = state.job.busy;
+  $('guard-on').disabled = $('guard-renew').disabled = $('guard-off').disabled = state.job.busy;
   $('guard-state').textContent = state.protected ? 'Je opnames, transcripten en samenvattingen zijn versleuteld. Alleen Syncer kan ze openen.' : 'Nog niet ingesteld: iedereen die bij deze pc kan, kan je opnames lezen. Met een wachtwoord of pincode worden ze versleuteld.';
   $('backup-state').textContent = state.backup ? `Laatste: ${date(state.backup.time)} in ${state.backup.path}` : 'Nog geen back-up gemaakt. Kies bijvoorbeeld een USB-schijf of een netwerkmap.';
   $('audio').defaultPlaybackRate = $('audio').playbackRate = +state.speed;
@@ -715,7 +716,8 @@ $('lock').querySelector('form').onsubmit = async e => {
 $('forgot').onclick = async () => { if (await newPassword('Nieuw wachtwoord kiezen', 'code', (password, code) => call('recover', code, password))) refresh(); };
 $('lock-root').onclick = async () => { try { if (await call('choose_root')) await refresh(); } catch (e) { $('lock-error').textContent = e.message; } };
 $('lock-now').onclick = lockNow;
-$('guard-on').onclick = guardOn;
+$('guard-on').onclick = () => guardOn();
+$('guard-renew').onclick = async () => { if (await ask({title: 'Denk je dat je wachtwoord gelekt is?', ok: 'Verder', text: 'Je krijgt een nieuw wachtwoord, een nieuwe sleutel en een nieuwe herstelcode. Dat helpt voor alles vanaf nu. Kopieën die al gestolen zijn, blijven met het oude wachtwoord te openen.\n\nMaak daarna een nieuwe back-up en wis de oude.'})) guardOn(true); };
 $('guard-change').onclick = async () => { if (await newPassword('Wachtwoord wijzigen', 'old', (password, old) => call('change_password', old, password))) ask({title: 'Je wachtwoord is gewijzigd', text: 'Je herstelcode blijft hetzelfde.', ok: 'Oké', only: true}); };
 $('guard-off').onclick = async () => { const now = secret('Huidig wachtwoord'); if (await dialog('Wachtwoord uitzetten?', 'Alle opnames en teksten worden weer gewone, leesbare bestanden.', now, 'Uitzetten', {danger: true})) run('unprotect', now.value); };
 window.onfocus = () => { if (state && !state.locked && $('settings').open && !state.claude.linked) call('check_claude').then(refresh).catch(() => {}); };

@@ -58,6 +58,11 @@ AES-256. Daarna vraagt Syncer bij het openen om je wachtwoord, en opnieuw als je
   en ziet. Houd Windows en de virusscanner bij en vergrendel Windows (Windows-toets + L).
 - **Blijft leesbaar:** de namen van mappen en opnames, de woordenlijst, Word-documenten die je opslaat, wat
   al in de Prullenbak zat en oude back-ups. Maak na het instellen een nieuwe back-up en wis de oude.
+- **Wachtwoord gelekt?** Kies **Alles opnieuw versleutelen**. Alleen **Wijzigen** is dan niet genoeg:
+  daarbij blijft de sleutel hetzelfde, dus wie een oudere kopie en het oude wachtwoord heeft, kan ook nieuwere
+  bestanden openen.
+- Na het instellen of opnieuw versleutelen begint **Back-up maken** een nieuwe map. De vorige krijgt
+  “oud” in de naam; wis die zelf als de nieuwe goed is.
 - Een back-up openen op een andere pc: **Instellingen → Andere map kiezen**, kies de gekopieerde map en typ
   je wachtwoord. Het bestand `syncer-kluis.json` hoort erbij; gooi het niet weg.
 

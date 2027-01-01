@@ -11,6 +11,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import struct
 from pathlib import Path
 
@@ -24,7 +25,9 @@ from .storage import app_dir, write_atomic
 NAME = "syncer-kluis.json"
 MAGIC = b"SYNCER1\0"
 HEAD = len(MAGIC) + 8  # herkenning + duur in seconden, zodat een lijst niet alles hoeft te ontsleutelen
-MIN_LENGTH = 8
+MIN_LENGTH = 10
+COMMON = {"welkom", "wachtwoord", "password", "qwerty", "qwertyuiop", "asdfghjkl", "syncer", "plaud", "geheim", "accountant",
+          "administratie", "belastingdienst", "iloveyou", "letmein", "admin"}  # fmt: skip
 COST = 2**17  # ongeveer een halve seconde en 128 MB per poging: raden gaat zo heel langzaam
 
 
@@ -72,8 +75,24 @@ def new_code() -> str:
 def check_new(password: str) -> None:
     if len(password) < MIN_LENGTH:
         raise PlaudError(f"Kies minstens {MIN_LENGTH} tekens.")
-    if len(set(password)) < 4 or password in "01234567890123456789" or password in "98765432109876543210":
+    digits, letters = re.sub(r"\D", "", password), re.sub(r"[^a-z]", "", password.lower())
+    if not letters:
+        if len(digits) < MIN_LENGTH:  # 01-01-1980 is dus geen wachtwoord van tien tekens
+            raise PlaudError(f"Een pincode heeft minstens {MIN_LENGTH} cijfers nodig.")
+        row = len({(int(b) - int(a)) % 10 for a, b in zip(digits, digits[1:])}) == 1
+        if row or digits.startswith("06") or _has_date(digits):
+            raise PlaudError("Een datum, telefoonnummer of reeks is makkelijk te raden. Kies iets anders.")
+    if len(set(password)) < 5 or letters in COMMON:
         raise PlaudError("Dit is te makkelijk te raden. Kies iets anders.")
+
+
+def _has_date(digits: str) -> bool:
+    for i in range(len(digits) - 7):
+        a = digits[i : i + 8]
+        for day, month, year in ((a[:2], a[2:4], a[4:]), (a[6:], a[4:6], a[:4])):
+            if 1 <= int(day) <= 31 and 1 <= int(month) <= 12 and 1900 <= int(year) <= 2050:
+                return True
+    return False
 
 
 class Vault:
@@ -84,6 +103,7 @@ class Vault:
         self._slots: dict | None = None
         self._key: AESGCM | None = None
         self._master: bytes | None = None
+        self._old: AESGCM | None = None  # alleen zolang alles naar een nieuwe sleutel gaat
         for place in (self.file, self.copy):
             try:
                 found = json.loads(place.read_text("utf-8"))
@@ -112,8 +132,38 @@ class Vault:
             raise PlaudError("Er is al een wachtwoord.")
         check_new(password)
         master = AESGCM.generate_key(256)
-        self._store({"version": 1, "password": _wrap(password, master), "recovery": _wrap(_code(code), master)})
+        self._store(self._new_slots(password, code, master))
         self.use(master)
+
+    @staticmethod
+    def _new_slots(password: str, code: str, master: bytes) -> dict:
+        return {"version": 1, "id": os.urandom(8).hex(),
+                "password": _wrap(password, master), "recovery": _wrap(_code(code), master)}  # fmt: skip
+
+    @property
+    def renewing(self) -> bool:
+        return bool(self._slots and self._slots.get("previous"))
+
+    def renew(self, password: str, code: str) -> None:
+        """Nieuwe hoofdsleutel. De oude blijft erbij staan tot elk bestand over is, ook na een stroomstoring."""
+        if self.renewing:
+            raise PlaudError("De vorige keer is nog niet klaar. Vergrendel Syncer en ontgrendel opnieuw.")
+        check_new(password)
+        master, nonce = AESGCM.generate_key(256), os.urandom(12)
+        box = AESGCM(master).encrypt(nonce, self._master, b"vorige")
+        self._store({**self._new_slots(password, code, master), "previous": {"nonce": nonce.hex(), "box": box.hex()}})
+        self.use(master)
+
+    def finish_renewal(self) -> None:
+        self._store({name: value for name, value in self._slots.items() if name != "previous"})
+        self._old = None
+
+    def is_current(self, data: bytes) -> bool:
+        try:
+            self._key.decrypt(data[HEAD : HEAD + 12], data[HEAD + 12 :], data[:HEAD])
+            return True
+        except (InvalidTag, ValueError):
+            return False
 
     def _store(self, slots: dict) -> None:
         data = json.dumps(slots).encode()
@@ -122,7 +172,10 @@ class Vault:
         self._slots = slots
 
     def use(self, master: bytes) -> None:
-        self._master, self._key = master, AESGCM(master)
+        self._master, self._key, self._old = master, AESGCM(master), None
+        if previous := self._slots.get("previous"):
+            nonce, box = bytes.fromhex(previous["nonce"]), bytes.fromhex(previous["box"])
+            self._old = AESGCM(self._key.decrypt(nonce, box, b"vorige"))
 
     def check(self, secret: str, recovery: bool = False) -> bytes | None:
         """De hoofdsleutel als het wachtwoord (of de herstelcode) klopt."""
@@ -133,7 +186,7 @@ class Vault:
         self._store({**self._slots, "password": _wrap(password, self._master)})
 
     def close(self) -> None:
-        self._key = self._master = None
+        self._key = self._master = self._old = None
 
     def remove(self) -> None:
         """Pas aanroepen als alle bestanden weer gewoon leesbaar zijn."""
@@ -156,7 +209,9 @@ class Vault:
             return data
         if not self._key:
             raise Locked("Dit bestand is versleuteld en Syncer is vergrendeld.")
-        try:
-            return self._key.decrypt(data[HEAD : HEAD + 12], data[HEAD + 12 :], data[:HEAD])
-        except (InvalidTag, ValueError) as e:
-            raise PlaudError("Dit bestand is beschadigd of hoort bij een ander wachtwoord.") from e
+        for key in filter(None, (self._key, self._old)):
+            try:
+                return key.decrypt(data[HEAD : HEAD + 12], data[HEAD + 12 :], data[:HEAD])
+            except (InvalidTag, ValueError):
+                pass
+        raise PlaudError("Dit bestand is beschadigd of hoort bij een ander wachtwoord.")

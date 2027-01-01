@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import json
 import os
 import re
 import shutil
@@ -10,6 +11,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from . import vault
 from .protocol import PlaudError
 
 SOUND = ("mp3", "m4a", "wav", "ogg", "opus", "flac", "aac", "wma", "amr", "mp4", "mov", "webm", "mkv")
@@ -45,14 +47,28 @@ def to_ogg(source: Path, target: Path | io.BytesIO, progress: Callable[[float | 
         raise PlaudError(f"In “{source.name}” zit geen geluid.")
 
 
-def backup(root: Path, chosen: Path, progress: Callable[[float], None]) -> tuple[Path, int]:
+def vault_id(folder: Path) -> str | None:
+    """Kenmerk van de sleutel waarmee een map is versleuteld; None zonder wachtwoord."""
+    try:
+        return json.loads((folder / vault.NAME).read_text("utf-8")).get("id", "eerste")
+    except FileNotFoundError:
+        return None
+    except (ValueError, AttributeError):
+        return "onbekend"
+
+
+def backup(root: Path, chosen: Path, progress: Callable[[float], None]) -> tuple[Path, int, Path | None]:
     """Kopieert wat nieuw of gewijzigd is. In de back-up wordt nooit iets verwijderd."""
     root, target = root.resolve(), (chosen if chosen.name == BACKUP_NAME else chosen / BACKUP_NAME).resolve()
     if target == root or root in target.parents or target in root.parents:
         raise PlaudError("Kies een plek buiten je opnamemap, bijvoorbeeld een USB-schijf.")
     files = [p for p in root.rglob("*") if p.is_file() and p.suffix != ".tmp"]
-    copied = 0
+    copied, aside = 0, None
     try:
+        if target.exists() and vault_id(target) != vault_id(root):
+            # Andere sleutel: door elkaar zou een deel van de oude back-up onleesbaar worden.
+            aside = target.with_name(f"{BACKUP_NAME} - oud {time.strftime('%Y-%m-%d %H.%M.%S')}")
+            os.rename(target, aside)
         for number, source in enumerate(files, 1):
             goal = target / source.relative_to(root)
             try:
@@ -71,7 +87,7 @@ def backup(root: Path, chosen: Path, progress: Callable[[float], None]) -> tuple
             progress(number / len(files))
     except OSError as e:
         raise PlaudError("De back-up is niet gelukt. Is er genoeg ruimte en zit de schijf er nog in?") from e
-    return target, copied
+    return target, copied, aside
 
 
 # --- Word ----------------------------------------------------------------------------------
