@@ -156,3 +156,18 @@ def test_whisper_can_read_our_audio(tmp_path):
     path = tmp_path / "opname.ogg"
     path.write_bytes(speech_file(3))
     assert 2.9 < len(decode_audio(str(path))) / 16000 < 3.1
+
+
+def test_move_folder(library):
+    for parent, name in (("", "A"), ("A", "2026"), ("", "B"), ("B", "2026"), ("B", "leeg")):
+        library.create_folder(parent, name)
+    path = library.add(b"geluid", 1700000000, "gesprek", "A/2026")
+    path.with_suffix(".txt").write_text("tekst", "utf-8")
+    library.transcribing = path
+    for source, target in (("A/2026", "B"), ("A", "A"), ("A", "A/2026"), ("A", "Nieuw"), ("Nieuw", "A"), ("A", "../weg")):
+        with pytest.raises(PlaudError):
+            library.move_folder(source, target)
+    assert library.move_folder("A", "B/leeg") == "B/leeg/A"
+    moved = library.path("B/leeg/A/2026/gesprek.ogg")
+    assert moved.exists() and moved.with_suffix(".txt").exists() and library.transcribing == moved
+    assert library.move_folder("B/leeg/A", "") == "A"

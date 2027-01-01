@@ -40,6 +40,8 @@ Daarna is er voor ophalen en transcriberen geen internet meer nodig.
 - Met het Word-knopje bovenin sla je samenvatting, acties en transcript op als document.
 - Met de pijltjes boven de mappen sorteer je mappen en opnames op alfabet of datum. Sleep je een map omhoog
   of omlaag, dan geldt je eigen volgorde. Die volgorde zie je alleen in Naslag, niet in Verkenner.
+- Laat je een map midden op een andere map los, dan gaat hij daarin. Laat hem los op **Alle opnames** om er weer
+  een hoofdmap van te maken. Dit verplaatst ook de echte map in Windows.
 - Sleep de randen tussen de kolommen om ze breder of smaller te maken. Met de knopjes linksboven en onder
   de tabbladen klap je een kolom in (of Ctrl+B voor de mappen). Dubbelklik op een rand zet hem terug.
 - Bij elke opname (`.ogg`) horen een `.txt` (transcript), een `.md` (gekozen samenvatting) en een

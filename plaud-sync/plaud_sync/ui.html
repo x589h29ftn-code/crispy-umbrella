@@ -187,7 +187,7 @@ dialog { margin: auto; border: 1px solid var(--line); border-radius: 12px; backg
     <label for="sort-folders">Mappen</label><select id="sort-folders" data-option="sort_folders"><option value="az">Alfabet: A naar Z</option><option value="za">Alfabet: Z naar A</option><option value="new">Nieuwste opname bovenaan</option><option value="old">Oudste opname bovenaan</option><option value="own">Eigen volgorde</option></select>
     <label for="sort-recordings">Opnames</label><select id="sort-recordings" data-option="sort_recordings"><option value="new">Nieuwste bovenaan</option><option value="old">Oudste bovenaan</option><option value="az">Alfabet: A naar Z</option><option value="za">Alfabet: Z naar A</option></select>
   </div>
-  <p>Voor je eigen volgorde sleep je een map omhoog of omlaag. “Nieuw” blijft altijd bovenaan.</p>
+  <p>Voor je eigen volgorde sleep je een map omhoog of omlaag. “Nieuw” blijft altijd bovenaan. Laat je hem midden op een andere map los, dan gaat hij daarin.</p>
   <div class="row" style="justify-content:flex-end"><button class="primary">Klaar</button></div>
 </form></dialog>
 
@@ -259,7 +259,7 @@ function chip(name, ...extra) { const node = el('span', {className: 'tag', textC
 // --- toestand ------------------------------------------------------------------------------
 async function refresh() {
   const next = await call('state'), text = JSON.stringify(next);
-  if (text === seen) return;
+  if (text === seen || paused) return;  // tijdens verplaatsen of slepen zou een oude stand de keuze wissen
   seen = text;
   if (next.locked) return showLock(next);
   arrangeAll(next);
@@ -353,6 +353,21 @@ function place(path, target, below) {
   order.splice(order.indexOf(target) + below, 0, path);
   return run('set_order', order);
 }
+const accepts = (path, target) => path !== 'Nieuw' && target !== 'Nieuw' && !target.startsWith('Nieuw/') && parent(path) !== target && target !== path && !target.startsWith(path + '/');
+function follow(path, next) {  // wat open of gekozen was blijft dat
+  const moved = p => p === path || p.startsWith(path + '/') ? next + p.slice(path.length) : p;
+  open = new Set([...open].map(moved)); folder = moved(folder); selected = selected.map(moved);
+  for (const key of Object.keys(drafts)) if (moved(key) !== key) { drafts[moved(key)] = drafts[key]; delete drafts[key]; }
+  if (sound) sound.moved = moved(sound.id);
+}
+async function nest(path, target) {
+  const name = path.split('/').pop();
+  if (!await ask({title: 'Map verplaatsen?', text: target ? `“${name}” gaat met alles erin naar “${pretty(target)}”.` : `“${name}” wordt weer een hoofdmap.`, ok: 'Verplaatsen'})) return;
+  paused = true;
+  try { const next = await call('move_folder', path, target); follow(path, next); if (target) open.add(target); }
+  catch (e) { oops(e); }
+  finally { paused = false; seen = ''; await refresh(); }
+}
 function branch(path, depth, recordings, all) {
   const label = path.split('/').pop(), down = all || open.has(path), chosen = !selected.length && folder === path;
   const inside = recordings.filter(r => within(r, path)), children = state.folders.filter(f => f.startsWith(path + '/') && !f.slice(path.length + 1).includes('/'));
@@ -366,16 +381,21 @@ function branch(path, depth, recordings, all) {
   const more = el('button', {className: 'more', textContent: '⋯', 'aria-label': `Map ${label} aanpassen`, onclick: () => editFolder(path)});
   if (path === 'Nieuw') more.style.visibility = 'hidden';
   node.append(more);
-  const clear = () => node.classList.remove('drop', 'above', 'below'), lower = e => { const box = node.getBoundingClientRect(); return e.clientY > box.top + box.height / 2; };
+  const clear = () => node.classList.remove('drop', 'above', 'below'), zone = e => {  // rand: ernaast zetten, midden: erin zetten
+    const box = node.getBoundingClientRect(), at = (e.clientY - box.top) / box.height, into = accepts(dragged, path);
+    if (!beside(dragged, path)) return into && 'drop';
+    return into && at > .3 && at < .7 ? 'drop' : at > .5 ? 'below' : 'above';
+  };
   node.draggable = path !== 'Nieuw' && !all;
   node.ondragstart = e => { dragged = path; paused = true; e.dataTransfer.setData('text/plain', label); e.dataTransfer.effectAllowed = 'move'; };
   node.ondragend = () => { dragged = null; paused = false; clear(); };
   node.ondragover = e => {
-    if (dragged && !beside(dragged, path)) return;
-    e.preventDefault(); clear(); node.classList.add(!dragged ? 'drop' : lower(e) ? 'below' : 'above');
+    const mark = dragged ? zone(e) : 'drop';
+    clear();
+    if (mark) { e.preventDefault(); node.classList.add(mark); }
   };
   node.ondragleave = e => { if (!node.contains(e.relatedTarget)) clear(); };
-  node.ondrop = e => { e.preventDefault(); clear(); if (!dragged) return moveTo(path); const from = dragged; dragged = null; paused = false; place(from, path, lower(e)); };
+  node.ondrop = e => { e.preventDefault(); clear(); if (!dragged) return moveTo(path); const from = dragged, where = zone(e); dragged = null; paused = false; if (where === 'drop') nest(from, path); else if (where) place(from, path, where === 'below'); };
   return [node, ...(down ? [...children.flatMap(f => branch(f, depth + 1, recordings, all)), ...inside.filter(r => r.folder === path).map(r => item(r, depth))] : [])];
 }
 function renderTree() {
@@ -388,6 +408,9 @@ function renderTree() {
   $('tree-title').textContent = filtered ? `Gevonden (${shown.length})` : 'Mappen';
   const everything = el('div', {className: 'folder' + (!selected.length && folder === ALL ? ' on' : '')}, el('span', {className: 'twist none'}, icon('twist')),
     el('button', {className: 'open', onclick: () => { folder = ALL; selected = []; if (tab !== 'ask') tab = 'files'; render(); }}, icon('wave'), el('span', {className: 'grow', textContent: 'Alle opnames'}), el('span', {className: 'dim small', textContent: state.recordings.length || ''})), el('button', {className: 'more', textContent: '⋯', style: 'visibility:hidden', 'aria-hidden': true, tabIndex: -1}));
+  everything.ondragover = e => { if (dragged && accepts(dragged, ALL)) { e.preventDefault(); everything.classList.add('drop'); } };
+  everything.ondragleave = e => { if (!everything.contains(e.relatedTarget)) everything.classList.remove('drop'); };
+  everything.ondrop = e => { e.preventDefault(); everything.classList.remove('drop'); const from = dragged; dragged = null; paused = false; if (from) nest(from, ALL); };
   $('tree').replaceChildren(...(filtered ? [] : [everything]), ...state.folders.filter(f => !f.includes('/')).flatMap(f => branch(f, 0, shown, filtered)), ...shown.filter(r => !r.folder).map(r => item(r, 0)),
     ...(filtered && !shown.length ? [el('p', {className: 'dim', style: 'padding:8px', textContent: 'Niets gevonden.'})] : []));
   $('tree').scrollTop = scroll;
@@ -697,15 +720,19 @@ function editFolder(path) {
   const near = state.folders.filter(f => parent(f) === parent(path) && f !== 'Nieuw'), at = near.indexOf(path);
   if (at > 0) add('Omhoog', () => place(path, near[at - 1], false));
   if (at < near.length - 1) add('Omlaag', () => place(path, near[at + 1], true));
+  const targets = [ALL, ...state.folders].filter(f => accepts(path, f));
+  if (targets.length) add('Verplaatsen naar…', async () => {
+    const pick = el('select', {'aria-label': 'Naar welke map'}, targets.map(f => el('option', {value: f, textContent: f ? pretty(f) : 'Hoofdmap (niet in een andere map)'})));
+    if (await dialog(`“${path.split('/').pop()}” verplaatsen`, 'Alles in de map gaat mee.', pick, 'Verder')) nest(path, pick.value);
+  });
   add('Submap maken', async () => show(await newFolder(path)));
   add('Naam wijzigen', async () => {
     const name = await ask({title: 'Map hernoemen', value: path.split('/').pop(), ok: 'Opslaan'});
     if (!name) return;
-    const was = folder, next = await run('rename_folder', path, name);
-    if (!next) return;
-    open = new Set([...open].map(p => p === path || p.startsWith(path + '/') ? next + p.slice(path.length) : p));
-    if (was === path || was.startsWith(path + '/')) folder = next + was.slice(path.length);
-    render();
+    paused = true;
+    try { follow(path, await call('rename_folder', path, name)); }
+    catch (e) { oops(e); }
+    finally { paused = false; seen = ''; await refresh(); }
   });
   add('Toon in Verkenner', () => run('reveal', path));
   add('Verwijderen', () => run('delete_folder', path), true);

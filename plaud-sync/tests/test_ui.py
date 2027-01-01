@@ -323,7 +323,6 @@ def test_sort_and_drag_folders(page, filled):
     assert filled.state()["sort_folders"] == "own"
     page.click("[aria-label='Bakker uitklappen']")
     wait_for(["Bakker", "2025", "2026", "2 Aannemer", "10 Zagerij"])
-    folder("2025").drag_to(folder("10 Zagerij"))  # ander niveau: er gebeurt niets
     folder("2026").drag_to(folder("2025"), target_position={"x": 10, "y": 1})
     wait_for(["Bakker", "2026", "2025", "2 Aannemer", "10 Zagerij"])
     filled.rename_folder("Bakker", "Zadelmaker")  # houdt zijn plek
@@ -339,6 +338,46 @@ def test_sort_and_drag_folders(page, filled):
     page.click(".folder >> text=Alle opnames")
     choose("sort_recordings", "old")
     page.wait_for_function("document.querySelector('.files button').textContent.includes('21 sep')")
+
+
+def test_drag_folder_into_another(page, filled):
+    for parent, name in (("", "Bakker"), ("", "Zagerij"), ("Bakker", "2026")):
+        filled.create_folder(parent, name)
+    [one] = filled.move([filled.state()["recordings"][0]["id"]], "Bakker/2026")
+    page.click("[aria-label='Bakker uitklappen']")
+    page.click("[aria-label='2026 uitklappen']")
+    page.click("[data-key^='r:Bakker/2026/']")
+    page.wait_for_selector(".line")
+    page.wait_for_function("document.querySelector('#audio').duration > 10")
+    page.evaluate("document.querySelector('#audio').currentTime = 5")
+
+    def folder(name):
+        return page.locator(f".folder >> text=/^{name}$/")
+
+    folder("2026").drag_to(folder("Zagerij"))
+    page.click("dialog[open] >> text=Annuleren")
+    assert filled.library.path(one).exists()
+    folder("2026").drag_to(folder("Zagerij"))
+    page.wait_for_selector("text=“2026” gaat met alles erin naar “Zagerij”.")
+    page.click("dialog[open] >> text=/^Verplaatsen$/")
+    page.wait_for_function("document.querySelector('.item.on')?.dataset.key.startsWith('r:Zagerij/2026/')")
+    assert page.evaluate("document.querySelector('#audio').currentTime") >= 5  # het geluid blijft staan
+    assert page.is_visible(".line >> text=Goedemiddag")
+    folder("Zagerij").drag_to(folder("Bakker"))  # midden op een map van hetzelfde niveau: ook erin
+    page.click("dialog[open] >> text=/^Verplaatsen$/")
+    page.wait_for_function("document.querySelector('.item.on')?.dataset.key.startsWith('r:Bakker/Zagerij/2026/')")
+    folder("2026").drag_to(folder("Alle opnames"))
+    page.click("dialog[open] >> text=/^Verplaatsen$/")
+    page.wait_for_function("document.querySelector('.item.on')?.dataset.key.startsWith('r:2026/')")
+    folder("Bakker").drag_to(folder("Nieuw"))
+    assert not page.is_visible("dialog[open]")
+    page.hover(".folder >> text=/^2026$/")
+    page.click("[aria-label='Map 2026 aanpassen']")
+    page.click("text=Verplaatsen naar…")
+    page.select_option("dialog[open] select", "Bakker")
+    page.click("dialog[open] >> text=Verder")
+    page.click("dialog[open] >> text=/^Verplaatsen$/")
+    page.wait_for_function("document.querySelector('.item.on')?.dataset.key.startsWith('r:Bakker/2026/')")
 
 
 def test_password_hides_everything(page, filled):

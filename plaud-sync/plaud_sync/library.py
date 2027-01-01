@@ -535,6 +535,27 @@ class Library:
             self._follow(lambda p: target / p.relative_to(source) if source in p.parents else p)
             return self.relative(target)
 
+    def move_folder(self, relative: str, parent: str) -> str:
+        """Zet een map met alles erin in een andere map; "" is het hoogste niveau."""
+        with self.lock:
+            source, into = self._own_folder(relative), self._folder(parent)
+            if into == source or source in into.parents:
+                raise PlaudError("Een map kan niet in zichzelf.")
+            inbox = self.root / INBOX
+            if into == inbox or inbox in into.parents:
+                raise PlaudError(f"“{INBOX}” is alleen voor nieuwe opnames. Kies een andere map.")
+            if source.parent == into:
+                return relative
+            target = into / source.name
+            if target.exists():
+                raise PlaudError(f"Daar staat al een map “{source.name}”. Geef een van de twee eerst een andere naam.")
+            try:
+                os.rename(source, target)
+            except OSError as e:
+                raise _busy("Verplaatsen") from e
+            self._follow(lambda p: target / p.relative_to(source) if source in p.parents else p)
+            return self.relative(target)
+
     def delete_folder(self, relative: str) -> None:
         with self.lock:
             try:

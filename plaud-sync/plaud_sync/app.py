@@ -31,7 +31,7 @@ CLOUD_FOLDERS = ("onedrive", "dropbox", "google drive", "googledrive", "icloud")
 class App:
     ACTIONS = {
         "state", "sync", "link", "link_with_code", "unlink", "detail", "audio", "search",
-        "move", "rename", "trash", "create_folder", "rename_folder", "delete_folder",
+        "move", "rename", "trash", "create_folder", "rename_folder", "move_folder", "delete_folder",
         "reveal", "choose_root", "set_option", "retry_transcription", "transcribe_again",
         "set_tags", "set_sensitive", "edit_line", "rename_speaker", "remember", "set_words",
         "check_claude", "install_claude", "login_claude", "stop_claude",
@@ -335,12 +335,17 @@ class App:
         return self.library.create_folder(parent, name)
 
     def rename_folder(self, relative, name):
-        new = self.library.rename_folder(relative, name)
+        return self._keep_order(relative, self.library.rename_folder(relative, name))
+
+    def move_folder(self, relative, parent):
+        return self._keep_order(relative, self.library.move_folder(relative, parent))
+
+    def _keep_order(self, old: str, new: str) -> str:
         order = [
-            new + folder[len(relative) :] if folder == relative or folder.startswith(relative + "/") else folder
+            new + folder[len(old) :] if folder == old or folder.startswith(old + "/") else folder
             for folder in self.settings.get("order")
         ]
-        self.settings.set("order", order)  # de map houdt zijn plek
+        self.settings.set("order", order)
         return new
 
     def delete_folder(self, relative):
