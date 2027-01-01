@@ -106,5 +106,7 @@ def test_word_list(app):
     one = add(app, "[00:00:00] Visplanner is open.")
     app.remember(one, "visplanner", "Visionplanner")
     assert app.library.transcript(one) == "[00:00:00] Visionplanner is open.\n"
+    assert app.settings.get("words")["resultaten rekening"] == "resultatenrekening"
     app.set_words("Jansen = Janssen\n\n De Vries \n=x")
     assert app.settings.get("words") == {"Jansen": "Janssen", "De Vries": "De Vries"}
+    assert app_module.App().settings.get("words") == app.settings.get("words")  # aanzet komt niet terug

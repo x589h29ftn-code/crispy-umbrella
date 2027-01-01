@@ -13,12 +13,12 @@ import time
 import uuid
 from pathlib import Path
 
-from . import claude, files, storage
+from . import claude, files, storage, vaktermen
 from .account import LOGIN_COOKIE, LOGIN_URL, Account
 from .library import INBOX, Library, clean_name, replace_words
 from .protocol import PlaudError, decrypt_recording, load_private_key
 from .recorder import NeedsKeyError
-from .transcribe import Transcriber
+from .transcribe import Transcriber, downloaded
 
 log = logging.getLogger(__name__)
 
@@ -41,6 +41,9 @@ class App:
     def __init__(self) -> None:
         self.window = None
         self.settings = storage.Settings()
+        if not self.settings.get("starter"):  # eenmalig; daarna is de lijst van de gebruiker
+            self.settings.set("words", {**vaktermen.starter(), **self.settings.get("words")})
+            self.settings.set("starter", True)
         try:
             self.library = Library(self.settings.root)
         except PlaudError:  # bijvoorbeeld een losgekoppelde schijf
@@ -113,10 +116,11 @@ class App:
                 "language": self.settings.get("language"),
                 "quality": self.settings.get("quality"),
                 "theme": self.settings.get("theme"),
+                "models": downloaded(),
             }
 
     def set_option(self, name: str, value: str) -> None:
-        allowed = {"language": ("nl", "en", "de", "fr", "auto"), "quality": ("best", "fast"),
+        allowed = {"language": ("nl", "en", "de", "fr", "auto"), "quality": ("max", "best", "fast"),
                    "theme": ("dark", "light", "system"), "speed": ("1", "1.25", "1.5", "2")}  # fmt: skip
         if value not in allowed.get(name, ()):
             raise PlaudError("Onbekende instelling.")
@@ -717,7 +721,7 @@ class App:
             words = self.settings.get("words")
             lines = self.transcriber.transcribe(
                 path, self.settings.get("language"), self.settings.get("quality"), status,
-                list(dict.fromkeys(words.values())), count,
+                vaktermen.hints(words), count,
             )  # fmt: skip
             for line in lines:
                 line["text"] = replace_words(line["text"], words)

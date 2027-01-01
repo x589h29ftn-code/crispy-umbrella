@@ -19,7 +19,7 @@ sluit de app. De recorder praat met één apparaat tegelijk.
 1. Klik op **Inloggen en koppelen** en log in bij Plaud. Dit gebeurt één keer: het programma haalt de
    sleutel van jouw recorder op en vergeet daarna je inlogcode.
 2. Druk op de knop van de Note Pro zodat hij wakker is en klik op **Synchroniseren**.
-3. Bij de eerste opname wordt het spraakmodel gedownload (1,6 GB, eenmalig).
+3. Bij de eerste opname wordt het spraakmodel gedownload (1,6 GB, eenmalig). Het blijft staan als je later een nieuwe versie installeert.
 
 Daarna is er voor ophalen en transcriberen geen internet meer nodig.
 
@@ -31,6 +31,8 @@ Daarna is er voor ophalen en transcriberen geen internet meer nodig.
   tekst te verbeteren. Een verbeterd woord kan het programma onthouden voor volgende transcripten.
 - Te veel sprekers gevonden? Geef er twee dezelfde naam. Te weinig? Kies **Opnieuw transcriberen** en
   vul in hoeveel mensen er praten.
+- In de woordenlijst (**Instellingen**) staat een eerste aanzet met accountantstermen. Zet je eigen
+  klantnamen erbij; die krijgen voorrang. Bij **Transcriberen** kun je de kwaliteit op Maximaal zetten.
 - Een bestaand geluidsbestand (mp3, m4a, wav, video, …) voeg je toe met de knop naast
   **Synchroniseren**. Het origineel blijft staan.
 - Onder **Samenvatting** kun je zelf schrijven of een versie verbeteren; de versie van Claude blijft

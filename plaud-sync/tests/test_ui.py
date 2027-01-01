@@ -145,7 +145,8 @@ def test_correct_transcript(page, filled):
     assert filled.transcribe_next() and filled.transcriber.count == 3
     page.wait_for_selector(".line >> text=btw van Janssen.")
     page.click("#options")
-    assert page.input_value("#words") == "Jansen = Janssen"
+    words = page.input_value("#words").splitlines()
+    assert words[0] == "Visionplanner" and words[-1] == "Jansen = Janssen"
     page.fill("#words", "Jansen = Janssen\nVisionplanner")
     page.select_option("[data-option=theme]", "light")
     page.click("#settings >> text=Sluiten")

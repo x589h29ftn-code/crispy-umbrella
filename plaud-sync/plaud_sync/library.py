@@ -42,7 +42,13 @@ def clean_speaker(name: str) -> str:
 def replace_words(text: str, corrections: dict[str, str]) -> str:
     """Vervangt hele woorden; "Jan" raakt "Jansen" dus niet."""
     for wrong, right in corrections.items():
-        text = re.sub(rf"(?<!\w){re.escape(wrong)}(?!\w)", lambda _, right=right: right, text, flags=re.I)
+
+        def better(match: re.Match, right: str = right) -> str:
+            # "Prognose" aan het begin van een zin houdt zijn hoofdletter.
+            start = match[0][0].isupper() and not match[0][:2].isupper() and right.islower()
+            return right[0].upper() + right[1:] if start else right
+
+        text = re.sub(rf"(?<!\w){re.escape(wrong)}(?!\w)", better, text, flags=re.I)
     return text
 
 

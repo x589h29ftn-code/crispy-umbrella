@@ -57,9 +57,11 @@ jobs:
           $voice.SelectVoiceByHints("Male")
           $voice.Speak("Good morning. I have received the invoice for the new oven. We will discuss the tax return next week.")
           $voice.SelectVoiceByHints("Female")
+          $voice.Volume = 4  # iemand die ver van de recorder zit
           $voice.Speak("Thank you very much. I will send you the lease agreement this afternoon, together with the other documents.")
           $voice.GetInstalledVoices().VoiceInfo | Format-Table Name, Gender, Culture
           $voice.Dispose()
+          $env:PLAUD_TEST_QUALITY = "${{ contains(github.event.head_commit.message, '[max]') && 'max' || 'fast' }}"
           $env:PLAUD_SYNC_HOME = "$env:RUNNER_TEMP\plaud"
           $run = Start-Process dist\PlaudSync\PlaudSync.exe -ArgumentList "--zelftest","$env:RUNNER_TEMP\uitslag.txt","$env:RUNNER_TEMP\spraak.wav" -PassThru
           $done = $run.WaitForExit(600000)

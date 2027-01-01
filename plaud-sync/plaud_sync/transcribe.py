@@ -7,19 +7,39 @@ import os
 from collections.abc import Callable
 from pathlib import Path
 
-from . import speakers
+from . import sound, speakers
 from .protocol import PlaudError
 from .storage import app_dir
 
 log = logging.getLogger(__name__)
 
-MODELS = {"best": "large-v3-turbo", "fast": "small"}
+MODELS = {"max": "large-v3", "best": "large-v3-turbo", "fast": "small"}
+SIZES = {"large-v3": "3,1 GB", "large-v3-turbo": "1,6 GB", "small": "0,5 GB"}
+HINTS = 600  # tekens; meer past er niet in het spraakmodel
 NO_SPEECH = "(geen spraak herkend)"
 
 
 def timestamp(seconds: float) -> str:
     s = int(seconds)
     return f"{s // 3600:02d}:{s // 60 % 60:02d}:{s % 60:02d}"
+
+
+def model_folder(name: str) -> Path:
+    """Buiten de programmamap, zodat modellen blijven staan als je een nieuwe versie installeert."""
+    return app_dir() / "models" / name
+
+
+def downloaded() -> list[str]:
+    return [quality for quality, name in MODELS.items() if (model_folder(name) / "compleet").exists()]
+
+
+def hint_text(words: list[str]) -> str | None:
+    text = ""
+    for word in words:
+        if len(text) + len(word) + 2 > HINTS:
+            break
+        text += (", " if text else "") + word
+    return text or None
 
 
 class Transcriber:
@@ -32,11 +52,10 @@ class Transcriber:
         os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
         from faster_whisper import WhisperModel, download_model
 
-        folder = app_dir() / "models" / name
+        folder = model_folder(name)
         ready = folder / "compleet"
         if not ready.exists():
-            size = "1,6 GB" if name == "large-v3-turbo" else "0,5 GB"
-            status(f"Spraakmodel downloaden, eenmalig {size}…", None)
+            status(f"Spraakmodel downloaden, eenmalig {SIZES[name]}…", None)
             try:
                 download_model(name, output_dir=str(folder))
             except Exception as e:
@@ -69,12 +88,12 @@ class Transcriber:
         status("Transcriberen…", 0)
         samples = decode_audio(str(audio))
         found, info = model.transcribe(
-            samples,
+            sound.level(samples),
             language=None if language == "auto" else language,
             vad_filter=True,
             condition_on_previous_text=False,
             word_timestamps=True,
-            hotwords=", ".join(words)[:400] or None,
+            hotwords=hint_text(words),
         )
         segments = []
         for s in found:

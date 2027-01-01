@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import http.server
+import os
 import threading
 import time
 import traceback
@@ -40,13 +41,20 @@ def _check_speech(source: Path) -> str:
 
     app = App()
     app.settings.set("language", "en")
-    app.settings.set("quality", "fast")
+    quality = os.environ.get("PLAUD_TEST_QUALITY") or "fast"
+    app.settings.set("quality", quality)
     target = app.library.root / "Nieuw" / "test.ogg"
     files.to_ogg(source, target, lambda done: None)
     assert app.transcribe_next(), "niets te transcriberen"
     text = app.library.transcript("Nieuw/test.ogg")
     assert text and "invoice" in text.lower(), f"onverwachte tekst: {text!r} {app._text}"
     assert "Spreker 1: " in text, f"geen sprekers herkend: {text!r}"
+    from . import sound, vaktermen
+
+    level, sound.level = sound.level, lambda samples: samples
+    plain = app.transcriber.transcribe(target, "en", quality, lambda *_: None, vaktermen.hints(app.settings.get("words")))
+    sound.level = level
+    text += "\n      zonder harder zetten: " + " ".join(line["text"] for line in plain)
     from faster_whisper.audio import decode_audio
 
     from .speakers import find_turns

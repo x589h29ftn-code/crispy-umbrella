@@ -164,10 +164,10 @@ dialog { margin: auto; border: 1px solid var(--line); border-radius: 12px; backg
 <dialog id="settings"><form method="dialog">
   <h2>Instellingen</h2>
   <div class="set"><b>Claude</b><div><div id="claude-state"></div><div class="row" id="claude-buttons" style="margin-top:8px"></div></div></div>
-  <div class="set"><b>Woordenlijst</b><div><textarea id="words" rows="4" spellcheck="false" placeholder="Visplanner = Visionplanner&#10;Bakkerij Janssen"></textarea><span class="dim small">Eén per regel. Gebruik “fout = goed” om te verbeteren, of zet er alleen een naam neer die goed herkend moet worden. Geldt voor nieuwe transcripten.</span></div></div>
+  <div class="set"><b>Woordenlijst</b><div><textarea id="words" rows="7" spellcheck="false" placeholder="Visplanner = Visionplanner&#10;Bakkerij Janssen"></textarea><span class="dim small">Eén per regel. Gebruik “fout = goed” om te verbeteren, of zet er alleen een naam neer die goed herkend moet worden. Er staat al een eerste aanzet met accountantstermen in. Geldt voor nieuwe transcripten.</span></div></div>
   <div class="set"><b>Transcriberen</b><div class="row">
     <select data-option="language" aria-label="Taal"><option value="nl">Nederlands</option><option value="en">Engels</option><option value="de">Duits</option><option value="fr">Frans</option><option value="auto">Taal herkennen</option></select>
-    <select data-option="quality" aria-label="Kwaliteit"><option value="best">Beste kwaliteit (langzamer)</option><option value="fast">Sneller, minder nauwkeurig</option></select></div></div>
+    <select data-option="quality" aria-label="Kwaliteit"><option value="max">Maximaal (langzaamst, 3,1 GB)</option><option value="best">Hoog (aanbevolen, 1,6 GB)</option><option value="fast">Snel, minder nauwkeurig (0,5 GB)</option></select><span id="models" class="dim small"></span></div></div>
   <div class="set"><b>Uiterlijk</b><div><select data-option="theme" aria-label="Uiterlijk"><option value="dark">Donker</option><option value="light">Licht</option><option value="system">Zoals Windows</option></select></div></div>
   <div class="set"><b>Opnames staan in</b><div><span id="root" style="overflow-wrap:anywhere"></span><div class="row" style="margin-top:8px"><button type="button" id="choose-root">Andere map kiezen</button></div></div></div>
   <div class="set"><b>Back-up</b><div><span id="backup-state" class="dim"></span><div class="row" style="margin-top:8px"><button type="button" id="backup">Back-up maken</button></div></div></div>
@@ -631,6 +631,8 @@ function renderSettings() {
   $('backup-state').textContent = state.backup ? `Laatste: ${date(state.backup.time)} in ${state.backup.path}` : 'Nog geen back-up gemaakt. Kies bijvoorbeeld een USB-schijf of een netwerkmap.';
   $('audio').defaultPlaybackRate = $('audio').playbackRate = +state.speed;
   for (const s of document.querySelectorAll('[data-option]')) s.value = state[s.dataset.option];
+  const have = {max: 'Maximaal', best: 'Hoog', fast: 'Snel'}, here = state.models.includes(state.quality);
+  $('models').textContent = (here ? 'Dit spraakmodel staat al op deze pc.' : 'Dit spraakmodel wordt bij de volgende opname één keer gedownload.') + (state.models.length ? ` Aanwezig: ${state.models.map(m => have[m]).join(', ')}. Ze blijven staan als je een nieuwe versie installeert.` : '');
   $('unlink').hidden = !state.linked; $('no-recorder').hidden = state.linked;
   const c = state.claude, note = ' Claude krijgt alleen tekst van opnames waarvoor jij toestemming geeft.';
   $('claude-state').textContent = !c.checked ? 'Even kijken…' : c.linked ? `Gekoppeld${c.plan ? ` (abonnement: ${c.plan})` : ''}.${note}`
