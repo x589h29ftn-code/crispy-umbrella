@@ -116,6 +116,7 @@ def test_sync_resumes_after_dropped_link_and_never_deletes(linked, recordings):
     assert set(device.seen) <= {
         p.CMD_HANDSHAKE, p.CMD_GET_STATE, p.CMD_TIME_SYNC, p.CMD_BATTERY,
         p.CMD_EVENT, p.CMD_LIST, p.CMD_SYNC_START, p.CMD_SYNC_STOP,
+        p.CMD_STORAGE, p.CMD_SETTING,
     }  # fmt: skip
 
 
@@ -233,3 +234,42 @@ def test_key_copy_links_another_pc(linked, tmp_path):
     for bad in (b"", b"[]", b"{}", b'{"naslag": "sleutels"}', b'{"naslag": "sleutels", "slot": {"n": 1}}'):
         with pytest.raises(p.PlaudError, match="geen goed"):
             storage.unpack_keys(bad, "x")
+
+
+def test_privacy_and_space(linked, recordings):
+    app, device = linked
+    device.settings = {4: 3, 26: 1}
+    asyncio.run(app._fetch_with_retries(False))
+    facts = app.state()["recorder"]
+    assert (facts["upload"], facts["erase"], facts["total"]) == (1, 3, 62 * 10**9)
+    assert device.settings == {4: 3, 26: 1}  # synchroniseren verandert niets
+    app.stop_upload()
+    assert finish(app)["error"] is None
+    assert device.settings == {4: 3, 26: 0} and app.state()["recorder"]["upload"] == 0
+    device.settings = {}  # recorder kent ze niet
+    look(app)
+    assert app.state()["recorder"]["upload"] is None
+
+
+def test_learns_which_code_is_a_call(linked, recordings):
+    app, device = linked
+    a, b, c, d, e = sorted(recordings)
+    device.files = {k: recordings[k] for k in (a, b, c)}
+    asyncio.run(app._fetch_with_retries(False))
+
+    def calls():
+        return {round(r["time"]) for r in app.state()["recordings"] if "Telefoongesprek" in r["tags"]}
+
+    first = next(r["id"] for r in app.state()["recordings"] if round(r["time"]) == a)
+    with pytest.raises(p.PlaudError, match="dezelfde code"):
+        app.learn_calls(first)
+    device.scenes = {a: 2, b: 2, d: 2}
+    app.settings.set("scenes", {})
+    look(app)  # ook opnames die er al stonden krijgen hun code
+    assert calls() == set()
+    assert app.learn_calls(first) == 2 and calls() == {a, b}
+    device.files = dict(recordings)
+    asyncio.run(app._fetch_with_retries(False))
+    assert calls() == {a, b, d}
+    app.forget_calls()
+    assert app.state()["call_scene"] is None

@@ -17,7 +17,7 @@ from pathlib import Path
 from . import claude, files, storage, vaktermen, vault
 from .account import LOGIN_COOKIE, LOGIN_URL, Account
 from .library import INBOX, Library, clean_name, replace_words
-from .protocol import PlaudError, decrypt_recording, load_private_key
+from .protocol import SETTING_ERASE, SETTING_UPLOAD, PlaudError, decrypt_recording, load_private_key
 from .recorder import NeedsKeyError
 from .transcribe import Transcriber, downloaded
 
@@ -25,6 +25,7 @@ log = logging.getLogger(__name__)
 
 MAX_TEXT = 500_000  # tekens per vraag aan Claude; genoeg voor ongeveer tien uur gesprek
 SEARCHING = "Recorder zoeken… druk op de knop van de Note Pro"
+CALL = "Telefoongesprek"  # label
 LAYOUT = {"side": 276, "tabs": 158, "side_closed": False, "tabs_closed": False}
 CLOUD_FOLDERS = ("onedrive", "dropbox", "google drive", "googledrive", "icloud")
 
@@ -40,7 +41,7 @@ class App:
         "write_summary", "save_style", "delete_style", "find_actions", "save_action", "delete_action",
         "add_files", "make_backup", "export_word",
         "lock", "unlock", "recover", "prepare_password", "protect", "unprotect", "change_password", "prepare_renewal", "set_layout", "set_order",
-        "look_at_recorder", "clean_recorder", "save_key_copy", "choose_key_copy", "open_key_copy",
+        "look_at_recorder", "stop_upload", "learn_calls", "forget_calls", "clean_recorder", "save_key_copy", "choose_key_copy", "open_key_copy",
     }
     WHILE_LOCKED = {"state", "lock", "unlock", "recover", "choose_root"}  # fmt: skip
 
@@ -106,8 +107,13 @@ class App:
             active = self.library.transcribing
             current = self.library.relative(active) if active else None
             thinking = self.library.thinking
+            snapshot = self.library.snapshot()
+            for recording in snapshot["recordings"]:
+                recording["scene"] = self._scene(recording["time"])
             return {
-                **self.library.snapshot(),
+                **snapshot,
+                "recorder": self.settings.get("recorder"),
+                "call_scene": self.settings.get("call_scene"),
                 "locked": False,
                 "protected": self.library.vault.active,
                 "layout": {**LAYOUT, **self.settings.get("layout")},
@@ -895,15 +901,74 @@ class App:
         what = "De recorder is leeg" if not count else f"Op de recorder: {count} opname{'s' if count > 1 else ''}"
         return f"{what} ({time.strftime('%H:%M')})"
 
+    async def _facts(self, recorder) -> dict:
+        """Vrije ruimte, en of de recorder zelf opnames verstuurt of wist. Leest alleen."""
+        facts = {"time": time.time(), "free": None, "total": None, "upload": None, "erase": None}
+        try:
+            if space := await recorder.storage():
+                facts["free"], facts["total"] = space
+            facts["upload"] = await recorder.setting(SETTING_UPLOAD)
+            facts["erase"] = await recorder.setting(SETTING_ERASE)
+        except asyncio.TimeoutError:
+            log.info("recorder geeft niet alle gegevens: %s", facts)
+        self.settings.set("recorder", facts)
+        return facts
+
+    async def _files(self, recorder) -> list:
+        found = await recorder.files()
+        scenes = {str(f.session_id): f.scene for f in found if f.scene is not None}
+        if scenes.items() - self.settings.get("scenes").items():
+            self.settings.set("scenes", {**self.settings.get("scenes"), **scenes})
+        return found
+
+    def stop_upload(self) -> None:
+        """Zet op de recorder uit dat hij zelf opnames naar Plaud stuurt."""
+
+        async def work() -> str:
+            async def switch(recorder, serial: str) -> None:
+                await recorder.setting(SETTING_UPLOAD, 0)
+                await self._facts(recorder)  # opnieuw uitlezen: dat is het bewijs
+
+            await self._connected(switch)
+            if self.settings.get("recorder")["upload"] != 0:
+                raise PlaudError("De recorder heeft het versturen niet uitgezet. Zet het uit in de Plaud-app.")
+            return "De recorder stuurt zelf niets meer naar Plaud"
+
+        self._talk(work)
+
+    # --- telefoongesprekken herkennen --------------------------------------------------------
+
+    def _scene(self, started: float) -> int | None:
+        scenes = self.settings.get("scenes")
+        return next((scenes[key] for d in (0, 1, -1, 2, -2) if (key := str(round(started) + d)) in scenes), None)
+
+    def _mark_call(self, relative: str) -> None:
+        self.library.change(relative, lambda d: d["tags"].append(CALL) if CALL not in d["tags"] else None)
+
+    def learn_calls(self, relative: str) -> int:
+        """Deze opname is een telefoongesprek: opnames met dezelfde code krijgen voortaan hetzelfde label."""
+        recordings = self.library.snapshot()["recordings"]
+        codes = {r["id"]: self._scene(r["time"]) for r in recordings}
+        code = codes.get(relative)
+        if code is None:
+            raise PlaudError("Van deze opname is de code niet bekend. Synchroniseer eerst.")
+        if all(other in (None, code) for other in codes.values()):
+            raise PlaudError("Alle opnames hebben dezelfde code. Maak eerst ook een gewone opname.")
+        self.settings.set("call_scene", code)
+        same = [r["id"] for r in recordings if codes[r["id"]] == code and CALL not in r["tags"]]
+        for other in same:
+            self._mark_call(other)
+        return len(same)
+
+    def forget_calls(self) -> None:
+        self.settings.set("call_scene", None)
+
     async def _look(self, recorder, serial: str) -> None:
         self._sync["message"] = "Kijken wat er op de recorder staat…"
-        try:
-            space = await recorder.storage()
-        except asyncio.TimeoutError:
-            space = None
+        facts = await self._facts(recorder)
         active = await recorder.active_recording()
         remote, here = [], self.library.snapshot()["recordings"]
-        for file in sorted(await recorder.files(), key=lambda f: f.session_id, reverse=True):
+        for file in sorted(await self._files(recorder), key=lambda f: f.session_id, reverse=True):
             copies = self.library.copies(file.session_id, here)
             fetched = self.settings.is_fetched(serial, file.session_id)
             status = "busy" if file.session_id == active else "new" if not fetched else "pc" if copies else "gone"
@@ -911,7 +976,7 @@ class App:
             remote.append({"id": file.session_id, "size": file.size, "status": status, "name": name})
         self._remote = {
             "time": time.time(), "files": remote, "removed": None, "serial": serial,
-            "free": space and space[0], "total": space and space[1],
+            "free": facts["free"], "total": facts["total"],
         }  # fmt: skip
 
     def clean_recorder(self, ids: list[int], gone: list[int]) -> None:
@@ -981,10 +1046,11 @@ class App:
                 self._battery = await step() or self._battery
             except asyncio.TimeoutError:
                 log.info("geen antwoord op %s", step.__name__)
+        await self._facts(recorder)
         active = await recorder.active_recording()
         files = [
             f
-            for f in await recorder.files()
+            for f in await self._files(recorder)
             if f.size and f.session_id != active and not self.settings.is_fetched(serial, f.session_id)
         ]
         parts = storage.app_dir() / "parts"
@@ -1004,8 +1070,10 @@ class App:
                 problems.append(str(e))
                 part.unlink()
                 continue
-            self.library.add(audio, file.session_id)
+            path = self.library.add(audio, file.session_id)
             self.settings.mark_fetched(serial, file.session_id)
+            if file.scene is not None and file.scene == self.settings.get("call_scene"):
+                self._mark_call(self.library.relative(path))
             part.unlink()
             fetched.append(file.session_id)
             self._wake.set()

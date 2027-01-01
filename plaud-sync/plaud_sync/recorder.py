@@ -168,7 +168,7 @@ class Recorder:
             if len(reply) < 11 or struct.unpack_from("<H", reply, 9)[0] != len(found):
                 continue
             for at in range(11, len(reply) - 9, 10):
-                found.append(RemoteFile(*struct.unpack_from("<II", reply, at)))
+                found.append(RemoteFile(*struct.unpack_from("<IIB", reply, at)))
         return found
 
     async def storage(self) -> tuple[int, int] | None:
@@ -179,6 +179,18 @@ class Recorder:
             return None
         free, total = struct.unpack_from("<QQ", reply, 3)
         return (free, total) if free <= total and 10**9 < total < 10**13 else None
+
+    async def setting(self, number: int, value: int | None = None) -> int | None:
+        """Leest een instelling van de recorder, of wijzigt die. None: deze recorder heeft hem niet."""
+        if value is None:
+            await self._send(p.command(p.CMD_SETTING, struct.pack("<BH", 1, number)))
+        else:
+            await self._send(p.command(p.CMD_SETTING, struct.pack("<BHI", 2, number, value)))
+        while True:
+            reply = await self._reply(p.CMD_SETTING, timeout=5)
+            if len(reply) >= 9 and struct.unpack_from("<H", reply, 3)[0] == number:
+                now = struct.unpack_from("<I", reply, 5)[0]
+                return None if now == 0xFFFFFFFF else now
 
     async def delete(self, session_id: int) -> bool:
         """Wist één opname. Of die echt weg is, blijkt pas uit een nieuwe lijst."""

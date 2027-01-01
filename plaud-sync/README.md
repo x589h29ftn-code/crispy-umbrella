@@ -62,6 +62,13 @@ USB-schijf en verwijdert daar nooit iets.
 - Na het wissen vraagt Naslag de lijst en de vrije ruimte opnieuw op. Zo zie je wat er echt weg is.
 - De eerste keer kan het maar met één opname, als proef. Gewist van de recorder is definitief; maak eerst een back-up.
 
+## Privacycontrole en telefoongesprekken
+
+- Bij elke synchronisatie leest Naslag uit of de recorder zelf opnames naar Plaud stuurt of zelf opnames wist.
+  Staat dat aan, dan zie je bovenin een waarschuwing. Het versturen zet je daar ook uit.
+- Plaud legt niet uit welke code een telefoongesprek heeft. Klik daarom één keer bij een telefoongesprek op
+  **Telefoongesprek?**; daarna krijgen opnames met dezelfde code vanzelf dat label.
+
 ## Zonder Plaud-account verder
 
 Na het koppelen heeft Naslag Plaud niet meer nodig. Bewaar wel een reservekopie: **Instellingen → Sleutels

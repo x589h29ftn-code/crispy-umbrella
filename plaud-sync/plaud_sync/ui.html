@@ -50,7 +50,7 @@ main { min-height: 0; display: flex; flex-direction: column; }
 .top { padding: 14px 20px 12px; border-bottom: 1px solid var(--line); display: grid; gap: 5px; }
 #title { font-size: 18px; font-weight: 650; border-color: transparent; background: none; margin-left: -9px; flex: 1; text-overflow: ellipsis; } #title:hover:not(:read-only), #title:focus { border-color: var(--line); background: var(--field); }
 #move { border-color: transparent; background: var(--card); padding: 2px 6px; max-width: 320px; } #new-tag { width: 92px; padding: 1px 9px; border-radius: 99px; font-size: 12px; }
-#sensitive { padding: 2px 10px; display: inline-flex; gap: 6px; align-items: center; } #sensitive[aria-pressed=true] { background: light-dark(#fbe3e0, #5a2a26); border-color: transparent; }
+:is(#sensitive, #call) { padding: 2px 10px; display: inline-flex; gap: 6px; align-items: center; } :is(#sensitive, #call)[aria-pressed=true] { background: light-dark(#fbe3e0, #5a2a26); border-color: transparent; }
 .split { flex: 1; min-height: 0; display: grid; grid-template-columns: min(var(--tabs-width, 158px), 30vw) minmax(0, 1fr); }
 .rail { position: relative; min-height: 0; border-right: 1px solid var(--line); display: flex; flex-direction: column; } .rail nav { flex: 1; min-height: 0; overflow: hidden auto; } #tabs-toggle { align-self: flex-end; margin: 8px; color: var(--dim); }
 .grip { position: absolute; z-index: 2; top: 0; bottom: 0; right: -5px; width: 9px; cursor: col-resize; touch-action: none; } .grip::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 3px; } .grip:hover::after, .grip:focus-visible::after, .grip.busy::after { background: var(--link); } .grip:focus-visible { outline: none; }
@@ -104,6 +104,7 @@ dialog { margin: auto; border: 1px solid var(--line); border-radius: 12px; backg
 <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 6.500l1.500 1.500L8 5M4 13.500L5.500 15 8 12M12 7h8M12 14h8M12 20h5"/></symbol>
 <symbol id="i-panel" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM10 5v14"/></symbol>
 <symbol id="i-fold" viewBox="0 0 24 24"><path d="m12 7-5 5 5 5M18 7l-5 5 5 5"/></symbol>
+<symbol id="i-phone" viewBox="0 0 24 24"><path d="M6 4h3l1.500 4.500-2 1.500a11 11 0 0 0 5.500 5.500l1.500-2L20 15v3a2 2 0 0 1-2 2A14 14 0 0 1 4 6a2 2 0 0 1 2-2z"/></symbol>
 <symbol id="i-sort" viewBox="0 0 24 24"><path d="M7 5v14M3.500 15.500 7 19l3.500-3.500M17 19V5M13.500 8.500 17 5l3.500 3.500"/></symbol>
 <symbol id="i-file" viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 14v5h14v-5"/></symbol>
 <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12l1.200 5 1.800-4 1.800 4 1.200-5"/></symbol>
@@ -143,6 +144,7 @@ dialog { margin: auto; border: 1px solid var(--line); border-radius: 12px; backg
 </div>
 
 <main>
+  <div id="leak" class="notice" hidden><span id="leak-text"></span><button id="leak-stop">Versturen uitzetten</button></div>
   <div id="cloud" class="notice" hidden><span>Je opnamemap lijkt in een cloudmap te staan. De opnames worden dan alsnog geüpload.</span><button id="cloud-fix">Andere map kiezen</button></div>
   <div id="welcome" class="empty" hidden>
     <h2>Koppel je Note Pro</h2>
@@ -161,6 +163,7 @@ dialog { margin: auto; border: 1px solid var(--line); border-radius: 12px; backg
       <div class="row"><input id="title" aria-label="Naam" spellcheck="false"></div>
       <div class="row small dim"><span id="facts"></span><select id="move" aria-label="Map"></select></div>
       <div class="row" id="labels"><span class="row" id="chips" style="gap:6px"></span><input id="new-tag" placeholder="+ label" aria-label="Label toevoegen" list="known-tags"><datalist id="known-tags"></datalist>
+        <button id="call" class="small"><svg class="icon" style="width:13px;height:13px"><use href="#i-phone"/></svg><span>Telefoongesprek?</span></button>
         <button id="sensitive" class="small" title="Een gevoelige opname gaat nooit naar Claude"><svg class="icon" style="width:13px;height:13px"><use href="#i-lock"/></svg><span></span></button></div>
     </div>
     <div class="split">
@@ -206,13 +209,13 @@ dialog { margin: auto; border: 1px solid var(--line); border-radius: 12px; backg
     <select data-option="autolock" aria-label="Automatisch vergrendelen"><option value="5">Vergrendelen na 5 minuten</option><option value="15">Vergrendelen na 15 minuten</option><option value="60">Vergrendelen na een uur</option><option value="0">Niet vanzelf vergrendelen</option></select></div></div></div>
   <div class="set"><b>Opnames staan in</b><div><span id="root" style="overflow-wrap:anywhere"></span><div class="row" style="margin-top:8px"><button type="button" id="choose-root">Andere map kiezen</button></div></div></div>
   <div class="set"><b>Back-up</b><div><span id="backup-state" class="dim"></span><div class="row" style="margin-top:8px"><button type="button" id="backup">Back-up maken</button></div></div></div>
-  <div class="set"><b>Recorder</b><div><span class="dim" id="no-recorder">Nog niet gekoppeld.</span><div class="row" style="margin-top:8px"><button type="button" id="look" class="primary">Bekijken en opruimen</button><button type="button" id="keys-save">Sleutels bewaren</button><button type="button" id="keys-load">Koppelen met sleutelbestand</button><button type="button" id="unlink" class="danger">Ontkoppelen</button></div></div></div>
+  <div class="set"><b>Recorder</b><div><span class="dim" id="no-recorder">Nog niet gekoppeld.</span><div id="recorder-facts" class="dim" style="white-space:pre-line"></div><div class="row" id="calls" style="margin-top:8px"><span class="dim">Telefoongesprekken worden herkend.</span><button type="button" id="calls-off">Herkennen uitzetten</button></div><div class="row" style="margin-top:8px"><button type="button" id="look" class="primary">Bekijken en opruimen</button><button type="button" id="keys-save">Sleutels bewaren</button><button type="button" id="keys-load">Koppelen met sleutelbestand</button><button type="button" id="unlink" class="danger">Ontkoppelen</button></div></div></div>
   <div class="row" style="justify-content:flex-end"><button class="primary">Sluiten</button></div>
 </form></dialog>
 
 <script>
 const $ = id => document.getElementById(id);
-const ALL = '';
+const ALL = '', CALL = 'Telefoongesprek';
 let state = null, seen = '', folder = ALL, selected = [], tab = 'transcript', detail = null, hits = null, filter = new Set();
 let open = new Set(['Nieuw']), revealed = null, paused = false, askedKey = false, sound = null, drawn = '', drafts = {}, style = 'auto', own = '';
 
@@ -311,7 +314,12 @@ function render() {
   document.documentElement.dataset.theme = state.theme;
   renderTree(); renderTags(); renderMain(); renderJobs(); renderSettings(); renderLayout();
   $('cloud').hidden = !state.cloud;
-  $('battery').textContent = state.battery == null ? '' : `Recorder ${state.battery}%`;
+  const rec = state.linked ? state.recorder : null;
+  $('battery').textContent = [state.battery == null ? '' : `${state.battery}%`, rec?.total ? `${(rec.free / 1e9).toLocaleString('nl-NL', {maximumFractionDigits: 0})} GB vrij` : ''].filter(Boolean).join(' · ');
+  $('battery').title = [state.battery == null ? '' : `Batterij van de recorder: ${state.battery}%`, rec?.total ? `Vrije ruimte op de recorder: ${space(rec.free)} van ${space(rec.total)}` : '', rec ? `Uitgelezen: ${date(rec.time)}` : ''].filter(Boolean).join('\n');
+  $('battery').classList.toggle('error', !!rec?.total && rec.free < rec.total / 10);
+  $('leak').hidden = !(rec?.upload || rec?.erase); $('leak-stop').hidden = !rec?.upload; $('leak-stop').disabled = state.sync.busy;
+  $('leak-text').textContent = [rec?.upload && 'Je recorder kan zelf opnames naar de cloud van Plaud sturen, via een opgeslagen wifi-netwerk.', rec?.erase && 'Je recorder ruimt zelf oude opnames op. Zet dat uit in de Plaud-app en synchroniseer tot die tijd vaak.'].filter(Boolean).join(' ');
   if (looking && !state.sync.busy) { looking = false; if (state.remote) showRecorder(); else if (state.sync.error) oops(new Error(state.sync.error)); }
   if (state.sync.needs_key && !askedKey) { askedKey = true; confirmKey(); }
 }
@@ -326,7 +334,7 @@ function item(r, depth) {
   const on = selected.includes(r.id);
   const node = el('button', {className: 'item' + (on ? ' on' : ''), draggable: true, title: `${r.name}\nSleep naar een map. Houd Ctrl ingedrukt om er meer te kiezen.`, 'aria-pressed': on},
     icon('wave'), el('span', {className: 'grow'}, el('span', {className: 'cut', textContent: r.name}), el('small', {className: 'cut', textContent: status(r) ?? `${date(r.time)}${r.duration == null ? '' : ' · ' + clock(r.duration)}`})),
-    r.sensitive && icon('lock'), r.summarized && icon('star'));
+    r.tags.includes(CALL) && icon('phone'), r.sensitive && icon('lock'), r.summarized && icon('star'));
   node.style.paddingLeft = 24 + depth * 14 + 'px';
   node.dataset.key = 'r:' + r.id;
   node.onclick = e => { selected = !e.ctrlKey ? [r.id] : on ? selected.filter(id => id !== r.id) : [...selected, r.id]; render(); };
@@ -450,6 +458,7 @@ function renderMain() {
   $('labels').hidden = !r;
   if (r) {
     $('chips').replaceChildren(...r.tags.map(t => chip(t, el('button', {textContent: '×', 'aria-label': `Label ${t} weghalen`, onclick: () => run('set_tags', r.id, r.tags.filter(x => x !== t))}))));
+    $('call').hidden = r.tags.includes(CALL);
     $('sensitive').setAttribute('aria-pressed', r.sensitive);
     $('sensitive').lastElementChild.textContent = r.sensitive ? 'Gevoelig: gaat nooit naar Claude' : 'Gevoelig?';
   }
@@ -777,6 +786,14 @@ async function showRecorder() {
     text: `Dit kan niet ongedaan worden gemaakt. ${ids.length ? 'Naslag controleert eerst of het geluid compleet op deze pc staat. Daarna is dat het enige exemplaar. ' : ''}${gone.length ? `\n\nLet op: ${many(gone.length)} ${gone.length === 1 ? 'staat' : 'staan'} niet meer in Naslag en ${gone.length === 1 ? 'is' : 'zijn'} daarna helemaal weg.\n\n` : ''}${backup}`})) talk('clean_recorder', ids, gone);
 }
 $('look').onclick = () => { $('settings').close(); talk('look_at_recorder'); };
+$('leak-stop').onclick = () => run('stop_upload');
+$('calls-off').onclick = async () => { await run('forget_calls'); };
+$('call').onclick = async () => {
+  const r = current(), known = state.recordings.filter(x => x.scene != null), same = known.filter(x => x.scene === r.scene && x.id !== r.id).length;
+  await run('set_tags', r.id, [...r.tags, CALL]);
+  if (r.scene == null || state.call_scene === r.scene || known.every(x => x.scene === r.scene)) return;
+  if (await ask({title: 'Telefoongesprekken voortaan herkennen?', ok: 'Herkennen', text: `De recorder gaf deze opname code ${r.scene}. ${same ? `Nog ${same} andere ${same === 1 ? 'opname heeft' : 'opnames hebben'} dezelfde code en ${same === 1 ? 'krijgt' : 'krijgen'} ook het label “${CALL}”.` : 'Geen andere opname heeft deze code.'} Nieuwe opnames met deze code krijgen het label vanzelf.\n\nKlopt het niet, dan haal je het label weg en zet je het herkennen uit bij Instellingen.`})) run('learn_calls', r.id);
+};
 $('keys-save').onclick = async () => {
   let saved = false;
   if (!await ask({title: 'Sleutels van de recorder bewaren', ok: 'Verder', text: 'Hiermee kun je je recorder op een andere of opnieuw geïnstalleerde pc koppelen zonder Plaud-account. Dat werkt zolang de recorder niet is gereset of ontkoppeld.\n\nKies hierna een wachtwoord en bewaar het bestand op een USB-stick, niet alleen op deze pc.'})) return;
@@ -848,6 +865,10 @@ function renderSettings() {
   for (const s of document.querySelectorAll('[data-option]')) s.value = state[s.dataset.option];
   const have = {max: 'Maximaal', best: 'Hoog', fast: 'Snel'}, here = state.models.includes(state.quality);
   $('models').textContent = (here ? 'Dit spraakmodel staat al op deze pc.' : 'Dit spraakmodel wordt bij de volgende opname één keer gedownload.') + (state.models.length ? ` Aanwezig: ${state.models.map(m => have[m]).join(', ')}. Ze blijven staan als je een nieuwe versie installeert.` : '');
+  const rec = state.recorder, yes = (v, on, off) => v == null ? 'niet bekend' : v ? on : off;
+  $('recorder-facts').textContent = !state.linked ? '' : !rec ? 'Synchroniseer om de recorder uit te lezen.'
+    : `Vrije ruimte: ${rec.total ? `${space(rec.free)} van ${space(rec.total)}` : 'niet bekend'}\nZelf naar Plaud sturen: ${yes(rec.upload, 'staat AAN', 'staat uit')}\nZelf opnames wissen: ${yes(rec.erase, 'staat AAN', 'staat uit')}\nUitgelezen: ${date(rec.time)}`;
+  $('calls').hidden = state.call_scene == null;
   $('unlink').hidden = $('look').hidden = $('keys-save').hidden = !state.linked; $('no-recorder').hidden = $('keys-load').hidden = state.linked; $('look').disabled = $('unlink').disabled = state.sync.busy;
   const c = state.claude, note = ' Claude krijgt alleen tekst van opnames waarvoor jij toestemming geeft.';
   $('claude-state').textContent = !c.checked ? 'Even kijken…' : c.linked ? `Gekoppeld${c.plan ? ` (abonnement: ${c.plan})` : ''}.${note}`

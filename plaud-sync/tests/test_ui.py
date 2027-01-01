@@ -391,7 +391,7 @@ def test_clean_recorder_and_key_copy(page, filled, linked, tmp_path):  # noqa: F
         page.wait_for_selector(f"dialog[open] >> text=Op de recorder: {len(device.files)} opname")
 
     look()
-    page.wait_for_selector("text=Vrije ruimte: 62 GB van 62 GB")
+    page.wait_for_selector("dialog[open] >> text=Vrije ruimte: 62 GB van 62 GB")
     boxes = page.locator(".remote input:enabled")
     boxes.nth(0).check()
     boxes.nth(1).check()  # de eerste keer maar één tegelijk
@@ -442,6 +442,30 @@ def test_clean_recorder_and_key_copy(page, filled, linked, tmp_path):  # noqa: F
     page.wait_for_selector("text=Recorder gekoppeld")
     page.click("dialog[open] >> text=Oké")
     page.wait_for_selector("#sync:enabled", state="attached")
+
+
+def test_calls_privacy_and_space(page, filled, linked):  # noqa: F811
+    device = linked[1]
+    page.wait_for_selector("#battery >> text=93% · 62 GB vrij")
+    assert not page.is_visible("#leak")
+    a, b = sorted(device.files)[:2]
+    device.scenes = {a: 2, b: 2}
+    device.settings = {4: 0, 26: 1}
+    page.click("#sync")
+    page.wait_for_selector("#leak >> text=naar de cloud van Plaud")
+    page.click("text=Versturen uitzetten")
+    page.wait_for_selector("#leak", state="hidden")
+    assert device.settings[26] == 0
+    page.click("#options")
+    page.wait_for_selector("#settings >> text=Zelf naar Plaud sturen: staat uit")
+    page.click("#settings >> text=Sluiten")
+    page.locator(".item").last.click()
+    page.click("text=Telefoongesprek?")
+    page.click("dialog[open] >> text=/^Herkennen$/")
+    page.wait_for_function("document.querySelectorAll('.item use[href=\"#i-phone\"]').length === 2")
+    page.click("#options")
+    page.click("text=Herkennen uitzetten")
+    page.wait_for_selector("text=Herkennen uitzetten", state="hidden")
 
 
 def test_password_hides_everything(page, filled):

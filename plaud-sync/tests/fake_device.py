@@ -77,6 +77,8 @@ class FakeDevice:
         self.seen: list[int] = []  # ontvangen commando's
         self.requests: list[tuple[int, int, int]] = []
         self.recording: int | None = None
+        self.scenes: dict[int, int] = {}
+        self.settings = {4: 0, 26: 0}
         self.keep: int | None = None  # zegt "gewist", maar doet het niet
         self.skip_packet: int | None = None  # laat één datapakket vallen
         self.drop_after: int | None = None  # verbreek de verbinding na zoveel datapakketten
@@ -138,7 +140,7 @@ class FakeDevice:
         elif cmd == p.CMD_GET_STATE:
             reply(struct.pack("<IBBBBI", 4099 if self.recording else 0, 0, 0, 0, 0, self.recording or 0))
         elif cmd == p.CMD_LIST:
-            entries = [struct.pack("<IIBB", sid, len(d), 0, 0) for sid, d in self.files.items()]
+            entries = [struct.pack("<IIBB", sid, len(d), self.scenes.get(sid, 1), 0) for sid, d in self.files.items()]
             for at in range(0, max(1, len(entries)), 3):
                 reply(body[:4] + struct.pack("<HH", len(entries), at) + b"".join(entries[at : at + 3]))
         elif cmd == p.CMD_SYNC_START:
@@ -146,6 +148,11 @@ class FakeDevice:
         elif cmd == p.CMD_STORAGE:
             used = sum(map(len, self.files.values()))
             reply(struct.pack("<QQQ", 62 * 10**9 - used, 62 * 10**9, 0))
+        elif cmd == p.CMD_SETTING:
+            action, number = struct.unpack_from("<BH", body)
+            if action == 2:
+                self.settings[number] = struct.unpack_from("<I", body, 3)[0]
+            reply(struct.pack("<HI", number, self.settings.get(number, 0xFFFFFFFF)))
         elif cmd == p.CMD_DELETE:
             sid = struct.unpack("<I", body)[0]
             if self.keep != sid:

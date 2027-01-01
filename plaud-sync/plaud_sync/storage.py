@@ -107,7 +107,8 @@ class Settings:
 
     DEFAULTS = {"root": None, "language": "nl", "quality": "best", "theme": "dark", "words": {},
                 "starter": False, "styles": {}, "speed": "1", "autolock": "15", "layout": {},
-                "sort_folders": "az", "sort_recordings": "new", "order": [], "backup": None, "cleaned": False, "fetched": {}}  # fmt: skip
+                "sort_folders": "az", "sort_recordings": "new", "order": [], "backup": None, "cleaned": False,
+                "recorder": None, "scenes": {}, "call_scene": None, "fetched": {}}  # fmt: skip
 
     def __init__(self) -> None:
         self._path = app_dir() / "settings.json"

@@ -29,6 +29,7 @@ CMD_GET_SSN = 2
 CMD_GET_STATE = 3
 CMD_TIME_SYNC = 4
 CMD_STORAGE = 6
+CMD_SETTING = 8
 CMD_BATTERY = 9
 CMD_EVENT = 19
 CMD_LIST = 26
@@ -38,6 +39,9 @@ CMD_SYNC_STOP = 29
 CMD_SYNC_STOP_RSP = 30
 CMD_DELETE = 30  # als verzoek, met het nummer van de opname: wist die opname
 CMD_DELETE_RSP = 31
+
+SETTING_ERASE = 4  # recorder ruimt zelf oude opnames op
+SETTING_UPLOAD = 26  # recorder stuurt opnames zelf naar de cloud van Plaud
 
 FE_SIGNATURE = 0xFE10
 FE_NEED_KEY = 0xFE11
@@ -61,6 +65,7 @@ class WrongKeyError(PlaudError):
 class RemoteFile:
     session_id: int  # starttijd van de opname in Unix-seconden
     size: int
+    scene: int | None = None  # soort opname; Plaud legt niet uit welke code wat is
 
 
 def command(cmd: int, params: bytes = b"") -> bytes:
