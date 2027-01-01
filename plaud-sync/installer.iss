@@ -2,7 +2,7 @@
 [Setup]
 AppId={{6E0B7E0A-7B8C-4E0B-9C7D-5D1E4B6E2A31}
 AppName=Plaud Sync
-AppVersion=0.2.0
+AppVersion=0.2.1
 DefaultDirName={localappdata}\Programs\Plaud Sync
 DisableProgramGroupPage=yes
 DisableDirPage=yes

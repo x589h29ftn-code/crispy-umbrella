@@ -364,7 +364,7 @@ class App:
         if not self._link_lock.acquire(blocking=False):
             raise PlaudError("Het inlogvenster staat al open.")
         try:
-            webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = False
+            allow_popups()
             window = webview.create_window("Inloggen bij Plaud", LOGIN_URL, width=960, height=760)
             closed = threading.Event()
             window.events.closed += closed.set
@@ -544,6 +544,18 @@ class App:
         finally:
             self._text.update(busy=False, message="", progress=None)
         return True
+
+
+def allow_popups() -> None:
+    """Laat inloggen via Apple of Google een eigen venstertje openen.
+
+    pywebview laadt zo'n venstertje in het inlogvenster zelf. Dan is de pagina van Plaud weg en kan
+    Apple niets terugmelden. Zonder ingreep opent Windows zelf een venstertje dat wel terug kan praten.
+    """
+    if sys.platform == "win32":
+        from webview.platforms.edgechromium import EdgeChrome
+
+        EdgeChrome.on_new_window_request = lambda self, sender, args: None
 
 
 def login_cookie(window) -> str | None:

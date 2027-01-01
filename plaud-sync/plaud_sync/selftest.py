@@ -84,12 +84,21 @@ def _check_claude() -> str:
 
 
 class _LoginPage(http.server.BaseHTTPRequestHandler):
+    """Werkt als inloggen met Apple: een venstertje meldt iets terug, pas daarna volgt de inlogcode."""
+
+    PAGES = {
+        "/": b"<script>onmessage = () => location = '/klaar'; open('/venstertje', 'x', 'width=400,height=300')</script>",
+        "/venstertje": b"<script>opener.postMessage('ok', '*'); close()</script>",
+        "/klaar": b"<h1>ingelogd</h1>",
+    }
+
     def do_GET(self):  # noqa: N802
         self.send_response(200)
-        self.send_header("Set-Cookie", "pld_ut=test-code; HttpOnly; Path=/")
+        if self.path == "/klaar":
+            self.send_header("Set-Cookie", "pld_ut=test-code; HttpOnly; Path=/")
         self.send_header("Content-Type", "text/html")
         self.end_headers()
-        self.wfile.write(b"<h1>test</h1>")
+        self.wfile.write(self.PAGES.get(self.path, b""))
 
     def log_message(self, *args):
         pass
@@ -99,9 +108,10 @@ def _check_window() -> str:
     import webview
 
     from .__main__ import Bridge
-    from .app import App, login_cookie
+    from .app import App, allow_popups, login_cookie
 
-    server = http.server.HTTPServer(("127.0.0.1", 0), _LoginPage)
+    allow_popups()
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _LoginPage)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     html = (Path(__file__).parent / "ui.html").read_text("utf-8")
     window = webview.create_window("Plaud Sync", html=html, js_api=Bridge(App()))
@@ -125,7 +135,7 @@ def _check_window() -> str:
     webview.start(probe, private_mode=True)
     assert (found.get("mappen") or 0) >= 2, f"de interface laadt niet: {found}"
     assert found.get("code") == "test-code", f"de inlogcode is niet leesbaar: {found}"
-    return "venster, koppeling en inlogcode werken"
+    return "venster, koppeling, inlogvenstertje en inlogcode werken"
 
 
 def run(args: list[str]) -> int:
