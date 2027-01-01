@@ -24,6 +24,7 @@ from .transcribe import Transcriber, downloaded
 log = logging.getLogger(__name__)
 
 MAX_TEXT = 500_000  # tekens per vraag aan Claude; genoeg voor ongeveer tien uur gesprek
+LAYOUT = {"side": 276, "tabs": 158, "side_closed": False, "tabs_closed": False}
 CLOUD_FOLDERS = ("onedrive", "dropbox", "google drive", "googledrive", "icloud")
 
 
@@ -37,7 +38,7 @@ class App:
         "summarize", "choose_summary", "delete_summary", "mindmap", "ask", "clear_chat",
         "write_summary", "save_style", "delete_style", "find_actions", "save_action", "delete_action",
         "add_files", "make_backup", "export_word",
-        "lock", "unlock", "recover", "prepare_password", "protect", "unprotect", "change_password", "prepare_renewal",
+        "lock", "unlock", "recover", "prepare_password", "protect", "unprotect", "change_password", "prepare_renewal", "set_layout",
     }
     WHILE_LOCKED = {"state", "lock", "unlock", "recover", "choose_root"}  # fmt: skip
 
@@ -84,7 +85,7 @@ class App:
             if action not in self.ACTIONS:
                 raise PlaudError("Onbekende actie.")
             if self.locked and action not in self.WHILE_LOCKED:
-                raise vault.Locked("Syncer is vergrendeld.")
+                raise vault.Locked("Naslag is vergrendeld.")
             return {"value": getattr(self, action)(*(args or []))}
         except PlaudError as e:
             return {"error": str(e)}
@@ -105,6 +106,7 @@ class App:
                 **self.library.snapshot(),
                 "locked": False,
                 "protected": self.library.vault.active,
+                "layout": {**LAYOUT, **self.settings.get("layout")},
                 "autolock": self.settings.get("autolock"),
                 "linked": bool(self.keys),
                 "root": str(self.library.root),
@@ -140,6 +142,14 @@ class App:
         if value not in allowed.get(name, ()):
             raise PlaudError("Onbekende instelling.")
         self.settings.set(name, value)
+
+    def set_layout(self, layout: dict) -> None:
+        """Breedte van de kolommen en welke zijn ingeklapt."""
+        clean = {}
+        for name, default in LAYOUT.items():
+            value = layout.get(name, default)
+            clean[name] = bool(value) if isinstance(default, bool) else max(100, min(700, int(value)))
+        self.settings.set("layout", clean)
 
     def choose_root(self) -> bool:
         import webview

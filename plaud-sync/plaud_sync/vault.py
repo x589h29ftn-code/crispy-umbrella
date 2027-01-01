@@ -22,11 +22,11 @@ from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 from .protocol import PlaudError
 from .storage import app_dir, write_atomic
 
-NAME = "syncer-kluis.json"
+NAME = "syncer-kluis.json"  # naam en kenmerk uit versie 0.5; wijzigen maakt bestaande bestanden onleesbaar
 MAGIC = b"SYNCER1\0"
 HEAD = len(MAGIC) + 8  # herkenning + duur in seconden, zodat een lijst niet alles hoeft te ontsleutelen
 MIN_LENGTH = 10
-COMMON = {"welkom", "wachtwoord", "password", "qwerty", "qwertyuiop", "asdfghjkl", "syncer", "plaud", "geheim", "accountant",
+COMMON = {"welkom", "wachtwoord", "password", "qwerty", "qwertyuiop", "asdfghjkl", "syncer", "naslag", "plaud", "geheim", "accountant",
           "administratie", "belastingdienst", "iloveyou", "letmein", "admin"}  # fmt: skip
 COST = 2**17  # ongeveer een halve seconde en 128 MB per poging: raden gaat zo heel langzaam
 
@@ -147,7 +147,7 @@ class Vault:
     def renew(self, password: str, code: str) -> None:
         """Nieuwe hoofdsleutel. De oude blijft erbij staan tot elk bestand over is, ook na een stroomstoring."""
         if self.renewing:
-            raise PlaudError("De vorige keer is nog niet klaar. Vergrendel Syncer en ontgrendel opnieuw.")
+            raise PlaudError("De vorige keer is nog niet klaar. Vergrendel Naslag en ontgrendel opnieuw.")
         check_new(password)
         master, nonce = AESGCM.generate_key(256), os.urandom(12)
         box = AESGCM(master).encrypt(nonce, self._master, b"vorige")
@@ -200,7 +200,7 @@ class Vault:
         if not self.active:
             return data
         if not self._key:
-            raise Locked("Syncer is vergrendeld.")
+            raise Locked("Naslag is vergrendeld.")
         head, nonce = MAGIC + struct.pack("<d", -1 if duration is None else duration), os.urandom(12)
         return head + nonce + self._key.encrypt(nonce, data, head)
 
@@ -208,7 +208,7 @@ class Vault:
         if not is_sealed(data):
             return data
         if not self._key:
-            raise Locked("Dit bestand is versleuteld en Syncer is vergrendeld.")
+            raise Locked("Dit bestand is versleuteld en Naslag is vergrendeld.")
         for key in filter(None, (self._key, self._old)):
             try:
                 return key.decrypt(data[HEAD : HEAD + 12], data[HEAD + 12 :], data[:HEAD])

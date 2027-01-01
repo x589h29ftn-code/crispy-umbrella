@@ -1,4 +1,4 @@
-"""Controle van het gebouwde Windows-programma: Syncer.exe --zelftest <uitslag.txt> <spraak.wav>
+"""Controle van het gebouwde Windows-programma: Naslag.exe --zelftest <uitslag.txt> <spraak.wav>
 
 Draait bij elke build. Controleert wat alleen in de echte .exe te zien is: de sleutelkluis, het
 Bluetooth-onderdeel, de spraak- en sprekerherkenning, Claude Code, het venster en de inlogcode.
@@ -152,7 +152,7 @@ def _check_window() -> str:
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _LoginPage)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     html = (Path(__file__).parent / "ui.html").read_text("utf-8")
-    window = webview.create_window("Syncer", html=html, js_api=Bridge(App()))
+    window = webview.create_window("Naslag", html=html, js_api=Bridge(App()))
     found: dict = {}
 
     def probe() -> None:

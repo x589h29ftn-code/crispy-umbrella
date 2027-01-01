@@ -1,4 +1,4 @@
-# Syncer
+# Naslag
 
 Haalt opnames via Bluetooth van een Plaud Note Pro naar je eigen Windows-pc en zet ze daar om in
 tekst, met sprekers. De opnames gaan niet langs de cloud van Plaud. Wie wil, koppelt zijn
@@ -6,9 +6,9 @@ Claude-abonnement voor samenvattingen, mindmaps en vragen.
 
 ## Installeren
 
-1. Open op GitHub **Actions → Syncer**, kies de bovenste groene run en download onderaan
-   `syncer-windows`.
-2. Pak de zip uit en start `Syncer-setup.exe`. Het programma is niet ondertekend, dus Windows
+1. Open op GitHub **Actions → Naslag**, kies de bovenste groene run en download onderaan
+   `naslag-windows`.
+2. Pak de zip uit en start `Naslag-setup.exe`. Het programma is niet ondertekend, dus Windows
    waarschuwt: kies **Meer informatie → Toch uitvoeren**.
 
 ## Eerste keer
@@ -38,6 +38,8 @@ Daarna is er voor ophalen en transcriberen geen internet meer nodig.
 - Onder **Samenvatting** kun je zelf schrijven of een versie verbeteren; de versie van Claude blijft
   bewaard. Onder **Acties** houd je bij wat er moet gebeuren, per opname of voor een hele map.
 - Met het Word-knopje bovenin sla je samenvatting, acties en transcript op als document.
+- Sleep de randen tussen de kolommen om ze breder of smaller te maken. Met de knopjes linksboven en onder
+  de tabbladen klap je een kolom in (of Ctrl+B voor de mappen). Dubbelklik op een rand zet hem terug.
 - Bij elke opname (`.ogg`) horen een `.txt` (transcript), een `.md` (gekozen samenvatting) en een
   `.json` (labels, versies, acties, mindmap en vragen). Ze verhuizen samen mee. Verplaats ze in Verkenner dus
   ook samen.
@@ -49,11 +51,11 @@ USB-schijf en verwijdert daar nooit iets.
 ## Wachtwoord of pincode
 
 **Instellingen → Wachtwoord instellen** versleutelt opnames, transcripten, samenvattingen en acties met
-AES-256. Daarna vraagt Syncer bij het openen om je wachtwoord, en opnieuw als je een tijdje niets doet.
+AES-256. Daarna vraagt Naslag bij het openen om je wachtwoord, en opnieuw als je een tijdje niets doet.
 
 - **Bewaar de herstelcode op papier.** Zonder wachtwoord én herstelcode is niets meer terug te halen.
 - **Wel beschermd:** iemand die je bestanden kopieert, je laptop of je USB-schijf heeft, of achter je
-  onvergrendelde pc gaat zitten terwijl Syncer dicht is.
+  onvergrendelde pc gaat zitten terwijl Naslag dicht is.
 - **Niet beschermd:** een virus dat al op de pc draait terwijl jij werkt. Dat kan meekijken met wat je typt
   en ziet. Houd Windows en de virusscanner bij en vergrendel Windows (Windows-toets + L).
 - **Blijft leesbaar:** de namen van mappen en opnames, de woordenlijst, Word-documenten die je opslaat, wat

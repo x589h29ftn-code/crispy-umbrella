@@ -250,6 +250,42 @@ def test_write_actions_word_and_import(page, filled, tmp_path):
     page.wait_for_function("document.querySelector('#audio').playbackRate === 1.5")
 
 
+def test_columns_resize_and_fold(page, filled):
+    def width(selector):
+        return round(page.locator(selector).bounding_box()["width"])
+
+    def pull(column, to):
+        box = page.locator(f"[data-column={column}]").bounding_box()
+        page.mouse.move(box["x"] + 4, 300)
+        page.mouse.down()
+        page.mouse.move(to, 300, steps=6)
+        page.mouse.up()
+
+    page.locator(".item").first.click()
+    pull("side", 400)
+    assert abs(width("aside") - 400) < 6
+    pull("tabs", 400 + 230)
+    assert abs(width(".rail") - 230) < 6
+    page.wait_for_timeout(1200)  # een verversing verandert er niets aan
+    assert abs(width("aside") - 400) < 6 and abs(filled.state()["layout"]["side"] - 400) < 6
+    pull("tabs", 430)
+    assert width(".rail") == 54 and not page.is_visible("#tabs span")
+    page.click("#tabs [aria-label=Acties]")
+    page.wait_for_selector("text=Actie toevoegen")
+    page.click("#tabs-toggle")
+    assert page.is_visible("#tabs span >> text=Acties")
+    before = width("main")
+    page.click("#side-toggle")
+    assert not page.is_visible("aside") and width("main") == 1180 > before
+    page.goto("about:blank")
+    show(page)  # opnieuw openen: alles staat nog zo
+    page.wait_for_selector("body.side-closed")
+    page.keyboard.press("Control+b")
+    page.wait_for_selector("aside")
+    page.dblclick("[data-column=side]")
+    page.wait_for_function("document.querySelector('aside').offsetWidth === 276")
+
+
 def test_password_hides_everything(page, filled):
     page.locator(".item").first.click()
     page.wait_for_selector(".line >> text=Goedemiddag")
@@ -271,11 +307,11 @@ def test_password_hides_everything(page, filled):
     page.fill("[aria-label^='Laatste 4']", code[-4:].lower())
     page.click("dialog[open] >> text=/^Versleutelen$/")
     page.wait_for_selector("#job-extra >> text=Alles is versleuteld")
-    page.wait_for_selector("#settings >> text=Alleen Syncer kan ze openen")
+    page.wait_for_selector("#settings >> text=Alleen Naslag kan ze openen")
     page.click("#settings >> text=Sluiten")
 
     page.click("#lock-now")
-    page.wait_for_selector("text=Syncer is vergrendeld")
+    page.wait_for_selector("text=Naslag is vergrendeld")
     html = page.content().split("<script>")[0]
     assert "Goedemiddag" not in html and "2026-09" not in html
     page.fill("#password", "fout wachtwoord")
@@ -300,7 +336,7 @@ def test_password_hides_everything(page, filled):
     page.wait_for_selector("#job-extra >> text=Alles is opnieuw versleuteld")
     page.click("#settings >> text=Sluiten")
     page.evaluate("active = Date.now() - 16 * 60000")  # een kwartier niets gedaan
-    page.wait_for_selector("text=Syncer is vergrendeld")
+    page.wait_for_selector("text=Naslag is vergrendeld")
     page.fill("#password", "derde bel 44")
     page.keyboard.press("Enter")
     page.wait_for_selector(".item >> nth=3")

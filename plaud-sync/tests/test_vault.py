@@ -50,7 +50,7 @@ def test_files_are_unreadable_but_the_app_works(safe):
     new = app_module.App()
     assert new.state() == {"locked": True, "theme": "dark", "root": str(new.library.root)}
     for action in new.ACTIONS - new.WHILE_LOCKED:
-        assert new.call(action)["error"] == "Syncer is vergrendeld."
+        assert new.call(action)["error"] == "Naslag is vergrendeld."
     assert new.transcribe_next() is False
     with pytest.raises(vault.Locked):
         new.library.audio(safe.one)

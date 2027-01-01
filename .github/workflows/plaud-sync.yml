@@ -1,4 +1,4 @@
-name: Syncer
+name: Naslag
 
 on:
   push:
@@ -35,7 +35,7 @@ jobs:
 
       - name: Build
         run: >
-          python -m PyInstaller start.py --name Syncer --windowed --noconfirm
+          python -m PyInstaller start.py --name Naslag --windowed --noconfirm
           --add-data "plaud_sync/ui.html;plaud_sync"
           --add-data "modellen;modellen"
           --hidden-import plaud_sync.selftest
@@ -63,7 +63,7 @@ jobs:
           $voice.Dispose()
           $env:PLAUD_TEST_QUALITY = "${{ contains(github.event.head_commit.message, '[max]') && 'max' || 'fast' }}"
           $env:PLAUD_SYNC_HOME = "$env:RUNNER_TEMP\plaud"
-          $run = Start-Process dist\Syncer\Syncer.exe -ArgumentList "--zelftest","$env:RUNNER_TEMP\uitslag.txt","$env:RUNNER_TEMP\spraak.wav" -PassThru
+          $run = Start-Process dist\Naslag\Naslag.exe -ArgumentList "--zelftest","$env:RUNNER_TEMP\uitslag.txt","$env:RUNNER_TEMP\spraak.wav" -PassThru
           $done = $run.WaitForExit(600000)
           Get-Content "$env:RUNNER_TEMP\uitslag.txt" -ErrorAction SilentlyContinue
           if (-not $done) { Stop-Process -Id $run.Id; Write-Error "Zelftest duurde te lang" }
@@ -84,16 +84,18 @@ jobs:
           $menu = [Environment]::GetFolderPath("Programs")
           New-Item -ItemType Directory -Force $old | Out-Null
           Set-Content "$old\PlaudSync.exe" "oud"
+          Set-Content "$old\Syncer.exe" "oud"
+          Set-Content "$menu\Syncer.lnk" "oud"
           Set-Content "$menu\Plaud Sync.lnk" "oud"
           $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{6E0B7E0A-7B8C-4E0B-9C7D-5D1E4B6E2A31}_is1"
           New-Item -Force $key | Out-Null
           Set-ItemProperty $key "Inno Setup: App Path" $old
-          Start-Process dist\Syncer-setup.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES" -Wait
-          if (-not (Test-Path "$old\Syncer.exe") -or -not (Test-Path "$menu\Syncer.lnk")) { Write-Error "niet geinstalleerd"; exit 1 }
-          if ((Test-Path "$old\PlaudSync.exe") -or (Test-Path "$menu\Plaud Sync.lnk")) { Write-Error "oude naam staat er nog"; exit 1 }
+          Start-Process dist\Naslag-setup.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES" -Wait
+          if (-not (Test-Path "$old\Naslag.exe") -or -not (Test-Path "$menu\Naslag.lnk")) { Write-Error "niet geinstalleerd"; exit 1 }
+          if ((Test-Path "$old\PlaudSync.exe") -or (Test-Path "$old\Syncer.exe") -or (Test-Path "$menu\Syncer.lnk") -or (Test-Path "$menu\Plaud Sync.lnk")) { Write-Error "oude naam staat er nog"; exit 1 }
 
       - uses: actions/upload-artifact@v4
         with:
-          name: syncer-windows
-          path: plaud-sync/dist/Syncer-setup.exe
+          name: naslag-windows
+          path: plaud-sync/dist/Naslag-setup.exe
           if-no-files-found: error
