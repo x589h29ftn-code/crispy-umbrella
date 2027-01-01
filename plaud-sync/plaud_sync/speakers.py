@@ -22,8 +22,11 @@ def model_folder() -> Path:
     return Path(getattr(sys, "_MEIPASS", Path(__file__).parent.parent)) / "modellen"
 
 
-def find_turns(audio) -> list[Turn]:
-    """(begin, eind, spreker) per beurt; leeg als het model ontbreekt of niets herkent."""
+def find_turns(audio, count: int | None = None, threshold: float = 0.8) -> list[Turn]:
+    """(begin, eind, spreker) per beurt; leeg als het model ontbreekt of niets herkent.
+
+    count is het aantal sprekers als de gebruiker dat heeft opgegeven.
+    """
     folder = model_folder()
     if not (folder / SEGMENTATION).exists() or not (folder / VOICES).exists():
         log.warning("sprekermodel ontbreekt in %s", folder)
@@ -35,7 +38,7 @@ def find_turns(audio) -> list[Turn]:
     config = so.OfflineSpeakerDiarizationConfig(
         segmentation=so.OfflineSpeakerSegmentationModelConfig(pyannote=pyannote, num_threads=threads),
         embedding=so.SpeakerEmbeddingExtractorConfig(model=str(folder / VOICES), num_threads=threads),
-        clustering=so.FastClusteringConfig(num_clusters=-1, threshold=0.8),
+        clustering=so.FastClusteringConfig(num_clusters=count or -1, threshold=threshold),
         min_duration_on=0.3,
         min_duration_off=0.5,
     )

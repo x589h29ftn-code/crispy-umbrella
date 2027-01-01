@@ -60,8 +60,9 @@ class Transcriber:
         quality: str,
         status: Callable[[str, float | None], None],
         words: list[str] = (),
+        count: int | None = None,
     ) -> list[dict]:
-        """Blokken tekst met tijd en spreker: [{at, speaker, text}, ...]."""
+        """Blokken tekst met tijd en spreker: [{at, speaker, text}, ...]; count is het aantal sprekers."""
         from faster_whisper.audio import decode_audio
 
         model = self._model(MODELS[quality], status)
@@ -90,7 +91,7 @@ class Transcriber:
             return [{"at": timestamp(0), "speaker": None, "text": NO_SPEECH}]
         status("Sprekers herkennen…", None)
         try:
-            turns = speakers.find_turns(samples)
+            turns = speakers.find_turns(samples, count)
         except Exception:  # een transcript zonder sprekers is beter dan geen transcript
             log.exception("sprekers herkennen mislukt")
             turns = []

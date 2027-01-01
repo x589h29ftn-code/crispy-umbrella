@@ -154,7 +154,7 @@ class Library:
                 except (OSError, ValueError):
                     pass
             details = {"tags": [], "speakers": [], "sensitive": False, "allowed": False,
-                       "summaries": [], "chosen": None, "mindmap": None, "chat": []}  # fmt: skip
+                       "summaries": [], "chosen": None, "mindmap": None, "chat": [], "count": None}  # fmt: skip
             if isinstance(stored, dict):
                 for name, default in details.items():
                     value = stored.get(name)

@@ -616,7 +616,9 @@ $('title').onchange = e => { const r = current(), name = e.target.value.trim(); 
 $('new-tag').onkeydown = e => { const r = current(), name = e.target.value.trim(); if (e.key === 'Enter' && r && name) { e.target.value = ''; run('set_tags', r.id, [...r.tags, name]); } };
 $('sensitive').onclick = () => { const r = current(); run('set_sensitive', r.id, !r.sensitive); };
 $('summarize').onclick = () => { tab = 'summary'; render(); };
-$('again').onclick = async () => { const r = current(); if (await ask({title: 'Opnieuw transcriberen?', text: 'Het huidige transcript gaat naar de Prullenbak, ook wat je zelf hebt aangepast. Samenvattingen blijven staan.', ok: 'Opnieuw transcriberen'})) { tab = 'transcript'; run('transcribe_again', r.id); } };
+$('again').onclick = async () => { const r = current(); const count = el('select', {'aria-label': 'Aantal sprekers'}, el('option', {value: '', textContent: 'Aantal sprekers zelf bepalen'}), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => el('option', {value: n, textContent: n === 1 ? '1 spreker' : `${n} sprekers`})));
+  if (await dialog('Opnieuw transcriberen?', 'Weet je hoeveel mensen er praten, vul dat dan in: dan worden ze beter herkend.\n\nHet huidige transcript gaat naar de Prullenbak, ook wat je zelf hebt aangepast. Samenvattingen blijven staan.', count, 'Opnieuw transcriberen')) { tab = 'transcript'; run('transcribe_again', r.id, +count.value || null); }
+};
 $('copy').onclick = () => {
   const s = detail.summaries.find(x => x.id === detail.chosen);
   const text = tab === 'summary' ? s?.text : tab === 'mindmap' ? detail.mindmap : tab === 'ask' ? detail.chat.at(-1)?.answer : detail.lines.map(l => `${l.at ? `[${l.at}] ` : ''}${l.speaker ? l.speaker + ': ' : ''}${l.text}`).join('\n');

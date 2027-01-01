@@ -29,6 +29,8 @@ Daarna is er voor ophalen en transcriberen geen internet meer nodig.
   **Nieuw**. Sleep ze naar een map; Ctrl+klik kiest er meerdere.
 - Klik op een regel om die te beluisteren, op een spreker om de naam te geven en op het potlood om
   tekst te verbeteren. Een verbeterd woord kan het programma onthouden voor volgende transcripten.
+- Te veel sprekers gevonden? Geef er twee dezelfde naam. Te weinig? Kies **Opnieuw transcriberen** en
+  vul in hoeveel mensen er praten.
 - Bij elke opname (`.ogg`) horen een `.txt` (transcript), een `.md` (gekozen samenvatting) en een
   `.json` (labels, versies, mindmap en vragen). Ze verhuizen samen mee. Verplaats ze in Verkenner dus
   ook samen.

@@ -56,6 +56,7 @@ def filled(page, linked):  # noqa: F811
 
     class Whisper:
         def transcribe(self, *args):
+            self.count = args[-1]
             return [dict(line) for line in LINES]
 
     app.transcriber = Whisper()
@@ -136,6 +137,12 @@ def test_correct_transcript(page, filled):
     page.fill("dialog[open] textarea", "Goedemiddag, we bespreken de btw van Janssen.")
     page.click("dialog[open] >> text=Opslaan")
     page.click("dialog[open] >> text=Onthouden")
+    page.wait_for_selector(".line >> text=btw van Janssen.")
+    page.click("#again")
+    page.select_option("dialog[open] select", "3")
+    page.click("dialog[open] button.primary")
+    page.wait_for_selector("text=Het transcript volgt automatisch.")
+    assert filled.transcribe_next() and filled.transcriber.count == 3
     page.wait_for_selector(".line >> text=btw van Janssen.")
     page.click("#options")
     assert page.input_value("#words") == "Jansen = Janssen"

@@ -54,7 +54,15 @@ def _check_speech(source: Path) -> str:
     text = app.library.transcript("Nieuw/test.ogg")
     assert text and "invoice" in text.lower(), f"onverwachte tekst: {text!r} {app._text}"
     assert "Spreker 1: " in text, f"geen sprekers herkend: {text!r}"
-    return text.strip()
+    from faster_whisper.audio import decode_audio
+
+    from .speakers import find_turns
+
+    samples = decode_audio(str(target))
+    found = {t: len({turn[2] for turn in find_turns(samples, threshold=t)}) for t in (0.6, 0.7, 0.8)}
+    asked = [(round(a, 1), round(b, 1), who) for a, b, who in find_turns(samples, 2)]
+    assert len({who for _, _, who in asked}) == 2, f"twee sprekers gevraagd: {asked}"
+    return f"{text.strip()}\n      sprekers per drempel {found}; met twee opgegeven {asked}"
 
 
 def _check_claude() -> str:

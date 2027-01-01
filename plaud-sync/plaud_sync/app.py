@@ -176,7 +176,11 @@ class App:
     def rename_speaker(self, relative, old, new):
         self.library.rename_speaker(relative, old, new)
 
-    def transcribe_again(self, relative):
+    def transcribe_again(self, relative, speakers=None):
+        """speakers: hoeveel mensen er praten, of None om dat zelf te laten bepalen."""
+        if speakers is not None and speakers not in range(1, 11):
+            raise PlaudError("Kies 1 tot 10 sprekers.")
+        self.library.change(relative, lambda d: d.update(count=speakers))
         self.library.drop_transcript(relative)
         self.retry_transcription(relative)
 
@@ -514,6 +518,7 @@ class App:
             except OSError:
                 path = None
             self.library.transcribing = path
+            count = self.library.details(self.library.relative(path))["count"] if path else None
         if path is None:
             return False
 
@@ -525,7 +530,7 @@ class App:
             words = self.settings.get("words")
             lines = self.transcriber.transcribe(
                 path, self.settings.get("language"), self.settings.get("quality"), status,
-                list(dict.fromkeys(words.values())),
+                list(dict.fromkeys(words.values())), count,
             )  # fmt: skip
             for line in lines:
                 line["text"] = replace_words(line["text"], words)

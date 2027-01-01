@@ -66,13 +66,6 @@ jobs:
           if (-not $done) { Stop-Process -Id $run.Id; Write-Error "Zelftest duurde te lang" }
           if ($run.ExitCode -ne 0) { Get-Content "$env:PLAUD_SYNC_HOME\logboek.txt" -ErrorAction SilentlyContinue; exit 1 }
 
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: zelftest-geluid
-          path: ${{ runner.temp }}/spraak.wav
-          retention-days: 3
-
       - name: Installer
         shell: pwsh
         run: |
