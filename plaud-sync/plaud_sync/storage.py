@@ -73,7 +73,8 @@ class Settings:
     """Kleine JSON-opslag: gekozen map, taal, en welke opnames al zijn opgehaald."""
 
     DEFAULTS = {"root": None, "language": "nl", "quality": "best", "theme": "dark", "words": {},
-                "starter": False, "styles": {}, "speed": "1", "autolock": "15", "layout": {}, "backup": None, "fetched": {}}  # fmt: skip
+                "starter": False, "styles": {}, "speed": "1", "autolock": "15", "layout": {},
+                "sort_folders": "az", "sort_recordings": "new", "order": [], "backup": None, "fetched": {}}  # fmt: skip
 
     def __init__(self) -> None:
         self._path = app_dir() / "settings.json"

@@ -1,6 +1,7 @@
 """Bedient de echte interface in een browser, met de echte App en een nep-recorder erachter."""
 
 import asyncio
+import json
 from pathlib import Path
 
 import pytest
@@ -284,6 +285,60 @@ def test_columns_resize_and_fold(page, filled):
     page.wait_for_selector("aside")
     page.dblclick("[data-column=side]")
     page.wait_for_function("document.querySelector('aside').offsetWidth === 276")
+
+
+def test_sort_and_drag_folders(page, filled):
+    for name in ("Bakker", "10 Zagerij", "2 Aannemer"):
+        filled.create_folder("", name)
+    filled.create_folder("Bakker", "2025")
+    filled.create_folder("Bakker", "2026")
+    newest, *_, oldest = filled.state()["recordings"]
+    filled.move([newest["id"]], "10 Zagerij")
+    filled.move([oldest["id"]], "2 Aannemer")
+
+    def wait_for(names):
+        page.wait_for_function(
+            "want => JSON.stringify([...document.querySelectorAll('#tree .folder .grow')].map(n => n.textContent)) === want",
+            arg=json.dumps(["Alle opnames", "Nieuw", *names], separators=(",", ":")),
+        )
+
+    def choose(what, value):
+        page.click("#sort")
+        page.select_option(f"[data-option={what}]", value)
+        page.click("#sorting >> text=Klaar")
+
+    wait_for(["2 Aannemer", "10 Zagerij", "Bakker"])
+    choose("sort_folders", "za")
+    wait_for(["Bakker", "10 Zagerij", "2 Aannemer"])
+    choose("sort_folders", "new")
+    wait_for(["10 Zagerij", "2 Aannemer", "Bakker"])
+    choose("sort_folders", "old")
+    wait_for(["2 Aannemer", "10 Zagerij", "Bakker"])
+
+    def folder(name):
+        return page.locator(f".folder >> text=/^{name}$/")
+
+    folder("Bakker").drag_to(folder("2 Aannemer"), target_position={"x": 20, "y": 1})
+    wait_for(["Bakker", "2 Aannemer", "10 Zagerij"])
+    assert filled.state()["sort_folders"] == "own"
+    page.click("[aria-label='Bakker uitklappen']")
+    wait_for(["Bakker", "2025", "2026", "2 Aannemer", "10 Zagerij"])
+    folder("2025").drag_to(folder("10 Zagerij"))  # ander niveau: er gebeurt niets
+    folder("2026").drag_to(folder("2025"), target_position={"x": 10, "y": 1})
+    wait_for(["Bakker", "2026", "2025", "2 Aannemer", "10 Zagerij"])
+    filled.rename_folder("Bakker", "Zadelmaker")  # houdt zijn plek
+    wait_for(["Zadelmaker", "2 Aannemer", "10 Zagerij"])
+    page.hover(".folder >> text=Zadelmaker")
+    page.click("[aria-label='Map Zadelmaker aanpassen']")
+    page.click("dialog[open] >> text=Omlaag")
+    wait_for(["2 Aannemer", "Zadelmaker", "10 Zagerij"])
+    page.locator(".item").first.drag_to(folder("Zadelmaker"))  # opnames slepen blijft werken
+    page.wait_for_function("document.querySelector('.item.on')")
+    assert any(r["folder"] == "Zadelmaker" for r in filled.state()["recordings"])
+
+    page.click(".folder >> text=Alle opnames")
+    choose("sort_recordings", "old")
+    page.wait_for_function("document.querySelector('.files button').textContent.includes('21 sep')")
 
 
 def test_password_hides_everything(page, filled):

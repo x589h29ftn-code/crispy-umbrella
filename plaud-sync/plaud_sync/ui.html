@@ -34,7 +34,7 @@ aside .brand { display: flex; align-items: center; gap: 8px; padding: 13px 14px 
 .folder { display: flex; align-items: center; border-radius: 7px; } .folder > .open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; border: 0; background: none; padding: 5px 4px; text-align: left; }
 .folder .twist { border: 0; background: none; padding: 4px 2px; line-height: 0; color: var(--dim); } .twist .icon { width: 13px; height: 13px; transition: transform .12s; } .twist.down .icon { transform: rotate(90deg); } .twist.none { visibility: hidden; }
 .folder .more { border: 0; background: none; padding: 2px 8px; opacity: 0; } .folder:hover .more, .more:focus-visible { opacity: 1; }
-.folder:hover { background: var(--card); } .folder.on { background: var(--soft); } .folder.drop { outline: 2px dashed var(--link); }
+.folder:hover { background: var(--card); } .folder.on { background: var(--soft); } .folder.above { box-shadow: 0 -2px 0 var(--link); } .folder.below { box-shadow: 0 2px 0 var(--link); } .folder.drop { outline: 2px dashed var(--link); }
 .item { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: none; text-align: left; padding: 4px 8px; border-radius: 7px; }
 .item:hover { background: var(--card); } .item .grow { display: grid; line-height: 1.3; } .item small { font-size: 11.5px; color: var(--dim); } .item .icon { color: var(--dim); width: 15px; height: 15px; }
 .item.on { background: var(--accent); color: #fff; } .item.on small, .item.on .icon { color: #e3ecff; }
@@ -103,6 +103,7 @@ dialog { margin: auto; border: 1px solid var(--line); border-radius: 12px; backg
 <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 6.500l1.500 1.500L8 5M4 13.500L5.500 15 8 12M12 7h8M12 14h8M12 20h5"/></symbol>
 <symbol id="i-panel" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM10 5v14"/></symbol>
 <symbol id="i-fold" viewBox="0 0 24 24"><path d="m12 7-5 5 5 5M18 7l-5 5 5 5"/></symbol>
+<symbol id="i-sort" viewBox="0 0 24 24"><path d="M7 5v14M3.500 15.500 7 19l3.500-3.500M17 19V5M13.500 8.500 17 5l3.500 3.500"/></symbol>
 <symbol id="i-file" viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 14v5h14v-5"/></symbol>
 <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12l1.200 5 1.800-4 1.800 4 1.200-5"/></symbol>
 <symbol id="i-pen" viewBox="0 0 24 24"><path d="M5 19l1-4L16.500 4.500l3 3L9 18z"/></symbol>
@@ -119,7 +120,7 @@ dialog { margin: auto; border: 1px solid var(--line); border-radius: 12px; backg
 <aside aria-label="Mappen en opnames">
   <div class="brand"><h1>Naslag</h1><button id="lock-now" class="symbol" title="Nu vergrendelen" aria-label="Nu vergrendelen" hidden><svg class="icon"><use href="#i-lock"/></svg></button><span id="battery" class="dim small"></span></div>
   <div class="fetch"><button id="sync" class="primary">Synchroniseren</button><button id="import" class="symbol" title="Geluidsbestand toevoegen" aria-label="Geluidsbestand toevoegen"><svg class="icon"><use href="#i-file"/></svg></button></div>
-  <div class="heading"><span id="tree-title">Mappen</span><button id="new-folder" class="symbol" title="Nieuwe map" aria-label="Nieuwe map"><svg class="icon"><use href="#i-plus"/></svg></button></div>
+  <div class="heading"><span id="tree-title">Mappen</span><button id="sort" class="symbol" title="Sorteren" aria-label="Sorteren"><svg class="icon"><use href="#i-sort"/></svg></button><button id="new-folder" class="symbol" title="Nieuwe map" aria-label="Nieuwe map"><svg class="icon"><use href="#i-plus"/></svg></button></div>
   <div id="tree"></div>
   <div id="tags" hidden><span class="small dim">Filter op label</span><div class="row"></div></div>
   <div class="grip" data-column="side" role="separator" aria-orientation="vertical" aria-label="Breedte van de mappen" tabindex="0" title="Sleep om breder of smaller te maken"></div>
@@ -179,6 +180,16 @@ dialog { margin: auto; border: 1px solid var(--line); border-radius: 12px; backg
   <div class="job" id="job-text"><span class="cut"></span><progress hidden></progress></div>
   <div class="job" id="job-ai"><span class="cut"></span><progress hidden></progress><button id="stop" class="plain small" hidden>Stop</button></div>
 </footer>
+
+<dialog id="sorting"><form method="dialog">
+  <h2>Sorteren</h2>
+  <div class="fields" style="grid-template-columns: 90px 1fr; align-items: center">
+    <label for="sort-folders">Mappen</label><select id="sort-folders" data-option="sort_folders"><option value="az">Alfabet: A naar Z</option><option value="za">Alfabet: Z naar A</option><option value="new">Nieuwste opname bovenaan</option><option value="old">Oudste opname bovenaan</option><option value="own">Eigen volgorde</option></select>
+    <label for="sort-recordings">Opnames</label><select id="sort-recordings" data-option="sort_recordings"><option value="new">Nieuwste bovenaan</option><option value="old">Oudste bovenaan</option><option value="az">Alfabet: A naar Z</option><option value="za">Alfabet: Z naar A</option></select>
+  </div>
+  <p>Voor je eigen volgorde sleep je een map omhoog of omlaag. “Nieuw” blijft altijd bovenaan.</p>
+  <div class="row" style="justify-content:flex-end"><button class="primary">Klaar</button></div>
+</form></dialog>
 
 <dialog id="settings"><form method="dialog">
   <h2>Instellingen</h2>
@@ -251,6 +262,7 @@ async function refresh() {
   if (text === seen) return;
   seen = text;
   if (next.locked) return showLock(next);
+  arrangeAll(next);
   const was = state?.locked; state = next; $('lock').hidden = true;
   if (was) { active = Date.now(); for (const part of document.querySelectorAll('[inert]')) part.inert = false; }
   render();
@@ -315,8 +327,31 @@ function item(r, depth) {
   node.style.paddingLeft = 24 + depth * 14 + 'px';
   node.dataset.key = 'r:' + r.id;
   node.onclick = e => { selected = !e.ctrlKey ? [r.id] : on ? selected.filter(id => id !== r.id) : [...selected, r.id]; render(); };
-  node.ondragstart = e => { if (!selected.includes(r.id)) selected = [r.id]; e.dataTransfer.setData('text/plain', r.name); e.dataTransfer.effectAllowed = 'move'; };
+  node.ondragstart = e => { dragged = null; if (!selected.includes(r.id)) selected = [r.id]; e.dataTransfer.setData('text/plain', r.name); e.dataTransfer.effectAllowed = 'move'; };
   return node;
+}
+const parent = path => path.slice(0, Math.max(0, path.lastIndexOf('/')));
+const byName = (a, b) => a.localeCompare(b, 'nl', {numeric: true, sensitivity: 'base'});
+function arrangeAll(next) {  // zet mappen en opnames in de gekozen volgorde
+  const way = next.sort_recordings, how = next.sort_folders;
+  next.recordings.sort((a, b) => way === 'new' ? b.time - a.time : way === 'old' ? a.time - b.time : byName(a.name, b.name) * (way === 'az' ? 1 : -1));
+  const times = Object.fromEntries(next.folders.map(f => [f, next.recordings.filter(r => within(r, f)).map(r => r.time)])), place = new Map(next.order.map((f, i) => [f, i]));
+  next.folders.sort((a, b) => {
+    if (a === 'Nieuw' || b === 'Nieuw') return (b === 'Nieuw') - (a === 'Nieuw');
+    const names = byName(a, b);
+    if (how === 'az') return names;
+    if (how === 'za') return -names;
+    if (how === 'own') return (place.get(a) ?? 1e9) - (place.get(b) ?? 1e9) || names;
+    if (!times[a].length || !times[b].length) return !times[a].length - !times[b].length || names;  // lege mappen onderaan
+    return (how === 'new' ? Math.max(...times[b]) - Math.max(...times[a]) : Math.min(...times[a]) - Math.min(...times[b])) || names;
+  });
+}
+let dragged = null;  // de map die je sleept
+const beside = (a, b) => a !== b && a !== 'Nieuw' && b !== 'Nieuw' && parent(a) === parent(b);
+function place(path, target, below) {
+  const order = state.folders.filter(f => f !== path);
+  order.splice(order.indexOf(target) + below, 0, path);
+  return run('set_order', order);
 }
 function branch(path, depth, recordings, all) {
   const label = path.split('/').pop(), down = all || open.has(path), chosen = !selected.length && folder === path;
@@ -331,9 +366,16 @@ function branch(path, depth, recordings, all) {
   const more = el('button', {className: 'more', textContent: '⋯', 'aria-label': `Map ${label} aanpassen`, onclick: () => editFolder(path)});
   if (path === 'Nieuw') more.style.visibility = 'hidden';
   node.append(more);
-  node.ondragover = e => { e.preventDefault(); node.classList.add('drop'); };
-  node.ondragleave = e => { if (!node.contains(e.relatedTarget)) node.classList.remove('drop'); };
-  node.ondrop = e => { e.preventDefault(); node.classList.remove('drop'); moveTo(path); };
+  const clear = () => node.classList.remove('drop', 'above', 'below'), lower = e => { const box = node.getBoundingClientRect(); return e.clientY > box.top + box.height / 2; };
+  node.draggable = path !== 'Nieuw' && !all;
+  node.ondragstart = e => { dragged = path; paused = true; e.dataTransfer.setData('text/plain', label); e.dataTransfer.effectAllowed = 'move'; };
+  node.ondragend = () => { dragged = null; paused = false; clear(); };
+  node.ondragover = e => {
+    if (dragged && !beside(dragged, path)) return;
+    e.preventDefault(); clear(); node.classList.add(!dragged ? 'drop' : lower(e) ? 'below' : 'above');
+  };
+  node.ondragleave = e => { if (!node.contains(e.relatedTarget)) clear(); };
+  node.ondrop = e => { e.preventDefault(); clear(); if (!dragged) return moveTo(path); const from = dragged; dragged = null; paused = false; place(from, path, lower(e)); };
   return [node, ...(down ? [...children.flatMap(f => branch(f, depth + 1, recordings, all)), ...inside.filter(r => r.folder === path).map(r => item(r, depth))] : [])];
 }
 function renderTree() {
@@ -652,6 +694,9 @@ const show = path => { if (path) { folder = path; selected = []; if (tab !== 'as
 function editFolder(path) {
   const d = el('dialog', {}, el('h2', {textContent: pretty(path)}), el('div', {className: 'row', style: 'justify-content:flex-start;margin-top:14px'}));
   const add = (label, action, danger) => d.lastChild.append(el('button', {textContent: label, className: danger ? 'danger' : '', onclick: () => { d.close(); action(); }}));
+  const near = state.folders.filter(f => parent(f) === parent(path) && f !== 'Nieuw'), at = near.indexOf(path);
+  if (at > 0) add('Omhoog', () => place(path, near[at - 1], false));
+  if (at < near.length - 1) add('Omlaag', () => place(path, near[at + 1], true));
   add('Submap maken', async () => show(await newFolder(path)));
   add('Naam wijzigen', async () => {
     const name = await ask({title: 'Map hernoemen', value: path.split('/').pop(), ok: 'Opslaan'});
@@ -790,6 +835,7 @@ $('copy').onclick = () => {
   document.body.append(area); area.select(); document.execCommand('copy'); area.remove();
   const use = $('copy').querySelector('svg'); use.style.color = '#4fbf7a'; $('copy').title = 'Gekopieerd'; setTimeout(() => { use.style.color = ''; $('copy').title = 'Tekst kopiëren'; }, 1500);
 };
+$('sort').onclick = () => $('sorting').showModal();
 $('import').onclick = () => run('add_files', selected.length ? '' : folder);
 $('backup').onclick = () => run('make_backup');
 $('back').onclick = () => $('audio').currentTime -= 10;

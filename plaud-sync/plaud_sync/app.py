@@ -38,7 +38,7 @@ class App:
         "summarize", "choose_summary", "delete_summary", "mindmap", "ask", "clear_chat",
         "write_summary", "save_style", "delete_style", "find_actions", "save_action", "delete_action",
         "add_files", "make_backup", "export_word",
-        "lock", "unlock", "recover", "prepare_password", "protect", "unprotect", "change_password", "prepare_renewal", "set_layout",
+        "lock", "unlock", "recover", "prepare_password", "protect", "unprotect", "change_password", "prepare_renewal", "set_layout", "set_order",
     }
     WHILE_LOCKED = {"state", "lock", "unlock", "recover", "choose_root"}  # fmt: skip
 
@@ -107,6 +107,9 @@ class App:
                 "locked": False,
                 "protected": self.library.vault.active,
                 "layout": {**LAYOUT, **self.settings.get("layout")},
+                "sort_folders": self.settings.get("sort_folders"),
+                "sort_recordings": self.settings.get("sort_recordings"),
+                "order": self.settings.get("order"),
                 "autolock": self.settings.get("autolock"),
                 "linked": bool(self.keys),
                 "root": str(self.library.root),
@@ -138,6 +141,7 @@ class App:
     def set_option(self, name: str, value: str) -> None:
         allowed = {"language": ("nl", "en", "de", "fr", "auto"), "quality": ("max", "best", "fast"),
                    "theme": ("dark", "light", "system"), "speed": ("1", "1.25", "1.5", "2"),
+                   "sort_folders": ("az", "za", "new", "old", "own"), "sort_recordings": ("new", "old", "az", "za"),
                    "autolock": ("5", "15", "60", "0")}  # fmt: skip
         if value not in allowed.get(name, ()):
             raise PlaudError("Onbekende instelling.")
@@ -150,6 +154,12 @@ class App:
             value = layout.get(name, default)
             clean[name] = bool(value) if isinstance(default, bool) else max(100, min(700, int(value)))
         self.settings.set("layout", clean)
+
+    def set_order(self, folders: list[str]) -> None:
+        """Eigen volgorde van de mappen, na slepen."""
+        known = set(self.library.snapshot()["folders"])
+        self.settings.set("order", [folder for folder in dict.fromkeys(folders) if folder in known])
+        self.settings.set("sort_folders", "own")
 
     def choose_root(self) -> bool:
         import webview
@@ -325,7 +335,13 @@ class App:
         return self.library.create_folder(parent, name)
 
     def rename_folder(self, relative, name):
-        return self.library.rename_folder(relative, name)
+        new = self.library.rename_folder(relative, name)
+        order = [
+            new + folder[len(relative) :] if folder == relative or folder.startswith(relative + "/") else folder
+            for folder in self.settings.get("order")
+        ]
+        self.settings.set("order", order)  # de map houdt zijn plek
+        return new
 
     def delete_folder(self, relative):
         self.library.delete_folder(relative)
