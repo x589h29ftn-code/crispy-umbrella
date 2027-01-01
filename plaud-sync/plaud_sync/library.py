@@ -3,7 +3,7 @@
 Naast elke opname (.ogg) staan bestanden met dezelfde naam:
   .txt   het transcript, regels als "[00:01:14] Spreker 1: tekst"
   .md    de gekozen samenvatting
-  .json  labels, sprekers, alle samenvattingen, mindmap en vragen
+  .json  labels, sprekers, alle samenvattingen, acties, mindmap en vragen
 Wat je in Verkenner verplaatst of hernoemt, klopt dus vanzelf ook in het programma.
 """
 
@@ -126,6 +126,7 @@ class Library:
                             "tags": details["tags"],
                             "sensitive": details["sensitive"],
                             "allowed": details["allowed"],
+                            "actions": details["actions"],
                             "summarized": bool(details["summaries"]),
                             "revision": revision,
                         }
@@ -154,7 +155,7 @@ class Library:
                 except (OSError, ValueError):
                     pass
             details = {"tags": [], "speakers": [], "sensitive": False, "allowed": False,
-                       "summaries": [], "chosen": None, "mindmap": None, "chat": [], "count": None}  # fmt: skip
+                       "summaries": [], "chosen": None, "mindmap": None, "chat": [], "actions": [], "count": None}  # fmt: skip
             if isinstance(stored, dict):
                 for name, default in details.items():
                     value = stored.get(name)
@@ -290,7 +291,8 @@ class Library:
                 relative = self.relative(path)
                 details = self._details_of(path)[0]
                 parts = [relative, self.transcript(relative) or "", *details["tags"]]
-                text = "\n".join(parts + [s["text"] for s in details["summaries"]]).lower()
+                parts += [s["text"] for s in details["summaries"]] + [a["text"] for a in details["actions"]]
+                text = "\n".join(parts).lower()
                 if all(word in text for word in words):
                     hits.append(relative)
         return hits
@@ -316,11 +318,13 @@ class Library:
                 return path
             number += 1
 
-    def add(self, audio: bytes, started: int) -> Path:
+    def add(self, audio: bytes, started: float, name: str | None = None, where: str = INBOX) -> Path:
         with self.lock:
-            folder = self.root / INBOX
-            folder.mkdir(parents=True, exist_ok=True)
-            path = self._free(folder, time.strftime("%Y-%m-%d %H.%M", time.localtime(started)))
+            folder = self.path(where)
+            if not folder.is_dir():  # intussen hernoemd of verwijderd
+                folder = self.root / INBOX
+                folder.mkdir(parents=True, exist_ok=True)
+            path = self._free(folder, name or time.strftime("%Y-%m-%d %H.%M", time.localtime(started)))
             write_atomic(path, audio)
             os.utime(path, (started, started))
             return path

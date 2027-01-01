@@ -1,3 +1,3 @@
 """Plaud Sync: opnames van een Plaud Note Pro via Bluetooth naar je eigen pc."""
 
-__version__ = "0.2.2"
+__version__ = "0.3.0"

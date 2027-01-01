@@ -35,21 +35,14 @@ def _check_bluetooth() -> str:
 
 
 def _check_speech(source: Path) -> str:
-    import av
-
+    from . import files
     from .app import App
 
     app = App()
     app.settings.set("language", "en")
     app.settings.set("quality", "fast")
     target = app.library.root / "Nieuw" / "test.ogg"
-    with av.open(str(source)) as wav, av.open(str(target), "w", format="ogg") as ogg:
-        stream = ogg.add_stream("libopus", rate=48000, layout="mono")
-        resampler = av.AudioResampler(format="s16", layout="mono", rate=48000)
-        for frame in [*wav.decode(audio=0), None]:
-            for part in resampler.resample(frame):
-                ogg.mux(stream.encode(part))
-        ogg.mux(stream.encode(None))
+    files.to_ogg(source, target, lambda done: None)
     assert app.transcribe_next(), "niets te transcriberen"
     text = app.library.transcript("Nieuw/test.ogg")
     assert text and "invoice" in text.lower(), f"onverwachte tekst: {text!r} {app._text}"
@@ -81,6 +74,16 @@ def _check_claude() -> str:
         assert "niet (meer) ingelogd" in str(e), str(e)
         return "gevonden, nog niet ingelogd"
     raise AssertionError("antwoord zonder inlog")
+
+
+def _check_word() -> str:
+    from . import files
+    from .storage import app_dir
+
+    target = app_dir() / "test.docx"
+    action = {"text": "Factuur sturen", "who": "Otto", "due": "2026-10-02", "done": False}
+    files.word(target, "Test", "nu", "# Kop\n- **punt**", [action], [{"at": None, "speaker": None, "text": "hallo"}])
+    return f"document van {target.stat().st_size} bytes"
 
 
 class _LoginPage(http.server.BaseHTTPRequestHandler):
@@ -146,6 +149,7 @@ def run(args: list[str]) -> int:
         "sleutels": _check_keys,
         "bluetooth": _check_bluetooth,
         "spraak": lambda: _check_speech(speech),
+        "word": _check_word,
         "claude": _check_claude,
         "venster": _check_window,
     }

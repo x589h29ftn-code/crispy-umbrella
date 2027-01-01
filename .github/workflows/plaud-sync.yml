@@ -42,6 +42,7 @@ jobs:
           --collect-all sherpa_onnx
           --collect-submodules winrt
           --collect-data faster_whisper
+          --collect-data docx
 
       - name: Install Claude Code, like a user would
         shell: pwsh

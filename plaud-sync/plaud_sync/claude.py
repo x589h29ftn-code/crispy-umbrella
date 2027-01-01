@@ -10,10 +10,12 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 import sys
 import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -77,6 +79,33 @@ MINDMAP = (
     "De eerste regel is het onderwerp, zonder streepje. Gebruik 3 tot 7 hoofdtakken, hooguit drie niveaus diep en "
     "hooguit acht woorden per punt. Zet geen tijdstippen in de mindmap."
 )
+
+
+ACTIONS = (
+    "Haal alle concrete acties uit dit gesprek: wat iemand heeft toegezegd of nog moet doen. Verzin er geen bij. "
+    "Geef per actie precies één regel: '- actie | wie | datum'. Schrijf de actie kort en begrijpelijk zonder het "
+    "gesprek erbij. Vul als datum JJJJ-MM-DD in, en alleen als die is genoemd of zeker volgt uit de datum van het "
+    "gesprek. Is wie of datum onbekend, zet dan een streepje. Zet geen tijdstippen uit het transcript erbij. "
+    "Zijn er geen acties, antwoord dan alleen: geen."
+)
+_DAYS = ("maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag", "zondag")
+
+
+def actions_request(recorded: float) -> str:
+    day = time.localtime(recorded)
+    return f"{ACTIONS}\n\nHet gesprek was op {_DAYS[day.tm_wday]} {time.strftime('%Y-%m-%d', day)}."
+
+
+def read_actions(answer: str) -> list[dict]:
+    found = []
+    for line in answer.splitlines():
+        if not (match := re.match(r"\s*[-*]\s+(.+)", line)):
+            continue
+        text, who, due = ([part.strip(" *") for part in match[1].split("|")] + ["", ""])[:3]
+        if text:
+            due = due if re.fullmatch(r"\d{4}-\d\d-\d\d", due) else ""
+            found.append({"text": text, "who": "" if who in ("-", "–", "—") else who, "due": due})
+    return found
 
 
 def summary_request(style: str, own: str = "") -> str:

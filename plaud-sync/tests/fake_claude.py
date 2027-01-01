@@ -26,7 +26,9 @@ if mode == "oud":
 if mode == "limiet":
     send({"type": "result", "subtype": "success", "is_error": True, "result": "You've hit your session limit"})
     sys.exit(1)
-if "mindmap" in prompt:
+if "alle concrete acties" in prompt:
+    answer = "- Facturen sturen | klant | 2026-09-25\n- Aftrek nakijken | - | -\n- Bellen | Otto | volgende week"
+elif "mindmap" in prompt:
     answer = "Kwartaalgesprek\n- Btw\n  - Aangifte **derde** kwartaal\n  - Facturen september\n- Investering\n  - Nieuwe oven"
 elif "kopregel" in prompt:
     answer = "# Kwartaalgesprek bakkerij\n\n## Afspraken\n- Facturen sturen [00:00:12]\n- <img src=x onerror=alert(1)>\n"

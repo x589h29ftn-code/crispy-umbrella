@@ -31,12 +31,18 @@ Daarna is er voor ophalen en transcriberen geen internet meer nodig.
   tekst te verbeteren. Een verbeterd woord kan het programma onthouden voor volgende transcripten.
 - Te veel sprekers gevonden? Geef er twee dezelfde naam. Te weinig? Kies **Opnieuw transcriberen** en
   vul in hoeveel mensen er praten.
+- Een bestaand geluidsbestand (mp3, m4a, wav, video, …) voeg je toe met de knop naast
+  **Synchroniseren**. Het origineel blijft staan.
+- Onder **Samenvatting** kun je zelf schrijven of een versie verbeteren; de versie van Claude blijft
+  bewaard. Onder **Acties** houd je bij wat er moet gebeuren, per opname of voor een hele map.
+- Met het Word-knopje bovenin sla je samenvatting, acties en transcript op als document.
 - Bij elke opname (`.ogg`) horen een `.txt` (transcript), een `.md` (gekozen samenvatting) en een
-  `.json` (labels, versies, mindmap en vragen). Ze verhuizen samen mee. Verplaats ze in Verkenner dus
+  `.json` (labels, versies, acties, mindmap en vragen). Ze verhuizen samen mee. Verplaats ze in Verkenner dus
   ook samen.
 
 Kies liever geen map in OneDrive of Dropbox: dan staan de opnames alsnog in een cloud. Maak wel zelf
-een back-up.
+een back-up: **Instellingen → Back-up maken** kopieert alles wat nieuw is naar bijvoorbeeld een
+USB-schijf en verwijdert daar nooit iets.
 
 ## Claude koppelen (mag, hoeft niet)
 

@@ -188,6 +188,67 @@ def test_claude(page, filled, fake_claude):
     page.wait_for_selector("text=3 gebruikt, 1 niet meegenomen")
 
 
+def test_write_actions_word_and_import(page, filled, tmp_path):
+    import docx
+
+    sound = tmp_path / "Dictaat oud.wav"
+    import wave
+
+    with wave.open(str(sound), "wb") as out:
+        out.setparams((2, 2, 44100, 0, "NONE", ""))
+        out.writeframes(b"\x10\x00" * 2 * 44100 * 3)
+    choices = []
+
+    class Window:
+        def create_file_dialog(self, *args, **options):
+            return choices.pop(0)
+
+    filled.window = Window()
+    page.locator(".item").first.click()
+    page.click("#tabs >> text=Samenvatting")
+    page.click("text=Zelf schrijven")
+    page.click("dialog[open] >> text=Opsomming")
+    page.keyboard.type("Btw besproken")
+    page.keyboard.press("Escape")  # per ongeluk dicht: de tekst blijft bewaard
+    page.click("text=Zelf schrijven")
+    assert page.input_value("dialog[open] textarea") == "- Btw besproken"
+    page.click("dialog[open] >> text=Opslaan")
+    page.wait_for_selector("#content li >> text=Btw besproken")
+
+    page.click("#tabs >> text=Acties")
+    page.click("text=Actie toevoegen")
+    page.fill("dialog[open] textarea", "Aangifte indienen")
+    page.fill("dialog[open] input[type=date]", "2020-01-31")
+    page.click("dialog[open] >> text=Opslaan")
+    page.wait_for_selector(".action .late >> text=31-01-2020")
+
+    target = tmp_path / "uit.docx"
+    choices.append(str(target))
+    page.click("#word")
+    page.check("dialog[open] >> text=Transcript")
+    page.click("dialog[open] >> text=Opslaan >> nth=-1")
+    page.wait_for_function("!document.querySelector('dialog[open]')")
+    page.wait_for_timeout(700)
+    document = docx.Document(str(target))
+    text = "\n".join(p.text for p in document.paragraphs)
+    assert "Btw besproken" in text and "Spreker 2: <b>Akkoord</b>" in text
+    assert document.tables[0].rows[1].cells[0].text == "Aangifte indienen"
+
+    page.click(".folder >> text=Alle opnames")
+    page.click("#tabs >> text=Acties")
+    page.check(".action input")
+    page.wait_for_selector("text=Alles is klaar.")
+    page.click("text=Toon ook wat klaar is (1)")
+    page.wait_for_selector(".action.done >> text=Aangifte indienen")
+
+    choices.append([str(sound)])
+    page.click("#import")
+    page.wait_for_selector(".item >> text=Dictaat oud")
+    page.click(".item >> text=Dictaat oud")
+    page.select_option("[data-option=speed]", "1.5")
+    page.wait_for_function("document.querySelector('#audio').playbackRate === 1.5")
+
+
 def test_welcome_and_unbound_recorder(page, linked):  # noqa: F811
     app, device = linked
     keys, app.keys = app.keys, None

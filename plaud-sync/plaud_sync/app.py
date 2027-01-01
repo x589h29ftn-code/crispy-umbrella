@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import logging
+import os
 import subprocess
 import sys
 import threading
@@ -12,9 +13,9 @@ import time
 import uuid
 from pathlib import Path
 
-from . import claude, storage
+from . import claude, files, storage
 from .account import LOGIN_COOKIE, LOGIN_URL, Account
-from .library import Library, replace_words
+from .library import INBOX, Library, clean_name, replace_words
 from .protocol import PlaudError, decrypt_recording, load_private_key
 from .recorder import NeedsKeyError
 from .transcribe import Transcriber
@@ -33,6 +34,8 @@ class App:
         "set_tags", "set_sensitive", "edit_line", "rename_speaker", "remember", "set_words",
         "check_claude", "install_claude", "login_claude", "stop_claude",
         "summarize", "choose_summary", "delete_summary", "mindmap", "ask", "clear_chat",
+        "write_summary", "save_style", "delete_style", "find_actions", "save_action", "delete_action",
+        "add_files", "make_backup", "export_word",
     }  # fmt: skip
 
     def __init__(self) -> None:
@@ -51,6 +54,8 @@ class App:
         self._failed: set[Path] = set()
         self._sync = {"busy": False, "message": "", "progress": None, "error": None, "needs_key": False}
         self._text = {"busy": False, "message": "", "progress": None, "error": None, "id": None}
+        self._job = {"busy": False, "message": "", "progress": None, "error": None}  # toevoegen of back-up
+        self._job_lock = threading.Lock()
         self._battery: int | None = None
         self.claude = claude.Claude()
         self._claude = {"checked": False, "installed": False, "linked": False, "plan": None}
@@ -89,6 +94,7 @@ class App:
                 "cloud": any(c in str(self.library.root).lower() for c in CLOUD_FOLDERS),
                 "sync": dict(self._sync),
                 "text": {**self._text, "id": current},
+                "job": dict(self._job),
                 "failed": [
                     self.library.relative(p) for p in self._failed if self.library.root in p.parents
                 ],
@@ -96,7 +102,13 @@ class App:
                 "claude": dict(self._claude),
                 "ai": {**self._ai, "id": self.library.relative(thinking) if thinking else None},
                 "chats": {folder: list(chat) for folder, chat in self._folder_chats.items()},
-                "styles": {name: label for name, (label, _) in claude.STYLES.items()},
+                "styles": {
+                    **{name: label for name, (label, _) in claude.STYLES.items()},
+                    **{f"eigen:{name}": name for name in self.settings.get("styles")},
+                },
+                "own_styles": self.settings.get("styles"),
+                "backup": self.settings.get("backup"),
+                "speed": self.settings.get("speed"),
                 "words": self.settings.get("words"),
                 "language": self.settings.get("language"),
                 "quality": self.settings.get("quality"),
@@ -105,7 +117,7 @@ class App:
 
     def set_option(self, name: str, value: str) -> None:
         allowed = {"language": ("nl", "en", "de", "fr", "auto"), "quality": ("best", "fast"),
-                   "theme": ("dark", "light", "system")}  # fmt: skip
+                   "theme": ("dark", "light", "system"), "speed": ("1", "1.25", "1.5", "2")}  # fmt: skip
         if value not in allowed.get(name, ()):
             raise PlaudError("Onbekende instelling.")
         self.settings.set(name, value)
@@ -266,11 +278,14 @@ class App:
         threading.Thread(target=work, daemon=True).start()
 
     def summarize(self, relative: str, style: str, own: str = "", allow: bool = False) -> None:
+        mine = style.removeprefix("eigen:")
+        if style.startswith("eigen:"):
+            style, own = "eigen", self.settings.get("styles").get(mine, "")
         if style not in claude.STYLES and style != "eigen" or style == "eigen" and not own.strip():
             raise PlaudError("Kies een soort samenvatting of beschrijf wat je wilt.")
         transcript = self._readable(relative)
         self._check_allowed(relative, allow)
-        label = "Eigen wens" if style == "eigen" else claude.STYLES[style][0]
+        label = ("Eigen wens" if mine == "eigen" else mine) if style == "eigen" else claude.STYLES[style][0]
 
         def done(where: str, answer: str) -> None:
             entry = {"id": uuid.uuid4().hex[:8], "style": label, "text": answer, "time": int(time.time())}
@@ -280,6 +295,178 @@ class App:
 
         prompt = claude.build_prompt([transcript], claude.summary_request(style, own.strip()))
         self._think("summary", prompt, done, relative)
+
+    def write_summary(self, relative: str, summary: str | None, text: str) -> None:
+        """Zelf schrijven of verbeteren. Wat Claude schreef blijft als aparte versie bewaard."""
+        text = text.strip()
+        if not text:
+            raise PlaudError("Schrijf eerst iets op.")
+
+        def edit(details: dict) -> None:
+            old = next((s for s in details["summaries"] if s["id"] == summary), None)
+            if old and old.get("own"):
+                old.update(text=text, time=int(time.time()))
+                return
+            label = f"{old['style']}, aangepast" if old else "Zelf geschreven"
+            entry = {"id": uuid.uuid4().hex[:8], "style": label, "text": text, "time": int(time.time()), "own": True}
+            details.update(summaries=[*details["summaries"], entry], chosen=entry["id"])
+
+        self.library.change(relative, edit)
+
+    def save_style(self, name: str, request: str) -> str:
+        name, request = " ".join(name.split())[:40], request.strip()
+        if not name or not request:
+            raise PlaudError("Geef de stijl een naam en beschrijf wat je wilt.")
+        self.settings.set("styles", {**self.settings.get("styles"), name: request})
+        return f"eigen:{name}"
+
+    def delete_style(self, name: str) -> None:
+        self.settings.set("styles", {k: v for k, v in self.settings.get("styles").items() if k != name})
+
+    # --- acties ------------------------------------------------------------------------------
+
+    def find_actions(self, relative: str, allow: bool = False) -> None:
+        transcript = self._readable(relative)
+        recorded = self.library.path(relative).stat().st_mtime
+        self._check_allowed(relative, allow)
+
+        def done(where: str, answer: str) -> None:
+            def edit(details: dict) -> None:
+                known = {a["text"].lower() for a in details["actions"]}
+                for action in claude.read_actions(answer):
+                    if action["text"].lower() not in known:
+                        details["actions"].append({"id": uuid.uuid4().hex[:8], "done": False, **action})
+
+            self.library.change(where, edit)
+
+        self._think("actions", claude.build_prompt([transcript], claude.actions_request(recorded)), done, relative)
+
+    def save_action(self, relative: str, action: dict) -> None:
+        """Nieuwe actie, of een bestaande met hetzelfde id wijzigen."""
+        new = {name: " ".join(str(action.get(name) or "").split())[:300] for name in ("text", "who", "due")}
+        if not new["text"]:
+            raise PlaudError("Beschrijf eerst de actie.")
+        new["done"] = bool(action.get("done"))
+
+        def edit(details: dict) -> None:
+            old = next((a for a in details["actions"] if a["id"] == action.get("id")), None)
+            if old:
+                old.update(new)
+            else:
+                details["actions"].append({"id": uuid.uuid4().hex[:8], **new})
+
+        self.library.change(relative, edit)
+
+    def delete_action(self, relative: str, action: str) -> None:
+        self.library.change(
+            relative, lambda d: d.update(actions=[a for a in d["actions"] if a["id"] != action])
+        )
+
+    # --- toevoegen, back-up en Word ------------------------------------------------------------
+
+    def _start_job(self, message: str, work) -> None:
+        if not self._job_lock.acquire(blocking=False):
+            raise PlaudError("Er loopt nog een andere taak. Wacht tot die klaar is.")
+        self._job = {"busy": True, "message": message, "progress": None, "error": None}
+
+        def run() -> None:
+            result, error = "", None
+            try:
+                result = work()
+            except PlaudError as e:
+                error = str(e)
+            except Exception:
+                log.exception("taak mislukt: %s", message)
+                error = "Dat is niet gelukt. Zie het logboek."
+            self._job = {"busy": False, "message": result, "progress": None, "error": error}
+            self._job_lock.release()
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def add_files(self, folder: str = "") -> bool:
+        import webview
+
+        kinds = ";".join(f"*.{kind}" for kind in files.SOUND)
+        chosen = self.window.create_file_dialog(
+            webview.FileDialog.OPEN, allow_multiple=True,
+            file_types=(f"Geluid en video ({kinds})", "Alle bestanden (*.*)"),
+        )  # fmt: skip
+        if not chosen:
+            return False
+        sources = [Path(name) for name in chosen]
+
+        def work() -> str:
+            problems = []
+            parts = storage.app_dir() / "parts"
+            parts.mkdir(exist_ok=True)
+            part = parts / "toevoegen.ogg"
+            for number, source in enumerate(sources, 1):
+                self._job["message"] = f"Bestand {number} van {len(sources)} toevoegen…"
+                try:
+                    recorded = source.stat().st_mtime
+                    files.to_ogg(source, part, lambda done: self._job.update(progress=done))
+                    self.library.add(part.read_bytes(), recorded, clean_name(source.stem), folder or INBOX)
+                except (PlaudError, OSError) as e:
+                    log.warning("toevoegen mislukt: %r", e)
+                    problems.append(str(e) if isinstance(e, PlaudError) else f"“{source.name}” is niet leesbaar.")
+                finally:
+                    part.unlink(missing_ok=True)
+                self._wake.set()
+            if problems:
+                raise PlaudError(f"{len(problems)} van {len(sources)} niet toegevoegd: {problems[0]}")
+            return "1 bestand toegevoegd" if len(sources) == 1 else f"{len(sources)} bestanden toegevoegd"
+
+        self._start_job("Bestand toevoegen…", work)
+        return True
+
+    def make_backup(self) -> bool:
+        import webview
+
+        last = self.settings.get("backup") or {}
+        start = last.get("path", "")
+        chosen = self.window.create_file_dialog(
+            webview.FileDialog.FOLDER, directory=start if start and Path(start).is_dir() else ""
+        )
+        if not chosen:
+            return False
+
+        def work() -> str:
+            target, copied = files.backup(
+                self.library.root, Path(chosen[0]), lambda done: self._job.update(progress=done)
+            )
+            self.settings.set("backup", {"path": str(target.parent), "time": int(time.time())})
+            return f"Back-up klaar: {copied} bestanden bijgewerkt" if copied else "Back-up was al helemaal bij"
+
+        self._start_job("Back-up maken…", work)
+        return True
+
+    def export_word(self, relative: str, parts: list[str]) -> bool:
+        import webview
+
+        recording = next((r for r in self.library.snapshot()["recordings"] if r["id"] == relative), None)
+        if recording is None:
+            raise PlaudError("Deze opname bestaat niet meer. Is hij verplaatst?")
+        details = self.detail(relative)
+        summary = next((s["text"] for s in details["summaries"] if s["id"] == details["chosen"]), None)
+        content = {
+            "summary": summary if "summary" in parts else None,
+            "actions": details["actions"] if "actions" in parts else [],
+            "lines": (details["lines"] or []) if "transcript" in parts else [],
+        }
+        if not any(content.values()):
+            raise PlaudError("Er is niets om op te slaan. Kies minstens één onderdeel.")
+        chosen = self.window.create_file_dialog(
+            webview.FileDialog.SAVE, save_filename=f"{recording['name']}.docx", file_types=("Word-document (*.docx)",)
+        )
+        if not chosen:
+            return False
+        target = Path(chosen if isinstance(chosen, str) else chosen[0])
+        if target.suffix.lower() != ".docx":
+            target = target.with_name(target.name + ".docx")
+        files.word(target, recording["name"], files.facts(recording), **content)
+        if sys.platform == "win32":
+            os.startfile(target)  # noqa: S606 - opent het zojuist gemaakte document in Word
+        return True
 
     def choose_summary(self, relative: str, summary: str) -> None:
         if summary not in [s["id"] for s in self.library.details(relative)["summaries"]]:
