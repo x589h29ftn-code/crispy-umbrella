@@ -28,6 +28,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e . --group dev
+          python haal_modellen.py
 
       - name: Test
         run: python -m pytest -q
@@ -36,9 +37,15 @@ jobs:
         run: >
           python -m PyInstaller start.py --name PlaudSync --windowed --noconfirm
           --add-data "plaud_sync/ui.html;plaud_sync"
+          --add-data "modellen;modellen"
           --hidden-import plaud_sync.selftest
+          --collect-all sherpa_onnx
           --collect-submodules winrt
           --collect-data faster_whisper
+
+      - name: Install Claude Code, like a user would
+        shell: pwsh
+        run: irm https://claude.ai/install.ps1 | iex
 
       - name: Check the built program
         shell: pwsh
@@ -46,7 +53,10 @@ jobs:
           Add-Type -AssemblyName System.Speech
           $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
           $voice.SetOutputToWaveFile("$env:RUNNER_TEMP\spraak.wav")
+          $voice.SelectVoiceByHints("Male")
           $voice.Speak("Good morning. I have received the invoice for the new oven. We will discuss the tax return next week.")
+          $voice.SelectVoiceByHints("Female")
+          $voice.Speak("Thank you very much. I will send you the lease agreement this afternoon, together with the other documents.")
           $voice.Dispose()
           $env:PLAUD_SYNC_HOME = "$env:RUNNER_TEMP\plaud"
           $run = Start-Process dist\PlaudSync\PlaudSync.exe -ArgumentList "--zelftest","$env:RUNNER_TEMP\uitslag.txt","$env:RUNNER_TEMP\spraak.wav" -PassThru

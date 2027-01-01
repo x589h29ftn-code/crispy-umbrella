@@ -9,25 +9,30 @@ import subprocess
 import sys
 import threading
 import time
+import uuid
 from pathlib import Path
 
-from . import storage
+from . import claude, storage
 from .account import LOGIN_COOKIE, LOGIN_URL, Account
-from .library import Library
+from .library import Library, replace_words
 from .protocol import PlaudError, decrypt_recording, load_private_key
 from .recorder import NeedsKeyError
 from .transcribe import Transcriber
 
 log = logging.getLogger(__name__)
 
+MAX_TEXT = 500_000  # tekens per vraag aan Claude; genoeg voor ongeveer tien uur gesprek
 CLOUD_FOLDERS = ("onedrive", "dropbox", "google drive", "googledrive", "icloud")
 
 
 class App:
     ACTIONS = {
-        "state", "sync", "link", "link_with_code", "unlink", "transcript", "audio", "search",
+        "state", "sync", "link", "link_with_code", "unlink", "detail", "audio", "search",
         "move", "rename", "trash", "create_folder", "rename_folder", "delete_folder",
-        "reveal", "choose_root", "set_option", "retry_transcription",
+        "reveal", "choose_root", "set_option", "retry_transcription", "transcribe_again",
+        "set_tags", "set_sensitive", "edit_line", "rename_speaker", "remember", "set_words",
+        "check_claude", "install_claude", "login_claude", "stop_claude",
+        "summarize", "choose_summary", "delete_summary", "mindmap", "ask", "clear_chat",
     }  # fmt: skip
 
     def __init__(self) -> None:
@@ -47,9 +52,15 @@ class App:
         self._sync = {"busy": False, "message": "", "progress": None, "error": None, "needs_key": False}
         self._text = {"busy": False, "message": "", "progress": None, "error": None, "id": None}
         self._battery: int | None = None
+        self.claude = claude.Claude()
+        self._claude = {"checked": False, "installed": False, "linked": False, "plan": None}
+        self._ai_lock = threading.Lock()
+        self._ai = {"busy": False, "kind": None, "folder": None, "text": "", "error": None}
+        self._folder_chats: dict[str, list[dict]] = {}  # alleen zolang het programma open is
 
     def start(self) -> None:
         threading.Thread(target=self._transcribe_forever, daemon=True).start()
+        threading.Thread(target=self.check_claude, daemon=True).start()
         self._wake.set()
 
     def call(self, action: str, args: list | None = None) -> dict:
@@ -70,6 +81,7 @@ class App:
         with self.library.lock:
             active = self.library.transcribing
             current = self.library.relative(active) if active else None
+            thinking = self.library.thinking
             return {
                 **self.library.snapshot(),
                 "linked": bool(self.keys),
@@ -81,12 +93,19 @@ class App:
                     self.library.relative(p) for p in self._failed if self.library.root in p.parents
                 ],
                 "battery": self._battery,
+                "claude": dict(self._claude),
+                "ai": {**self._ai, "id": self.library.relative(thinking) if thinking else None},
+                "chats": {folder: list(chat) for folder, chat in self._folder_chats.items()},
+                "styles": {name: label for name, (label, _) in claude.STYLES.items()},
+                "words": self.settings.get("words"),
                 "language": self.settings.get("language"),
                 "quality": self.settings.get("quality"),
+                "theme": self.settings.get("theme"),
             }
 
     def set_option(self, name: str, value: str) -> None:
-        allowed = {"language": ("nl", "en", "de", "fr", "auto"), "quality": ("best", "fast")}
+        allowed = {"language": ("nl", "en", "de", "fr", "auto"), "quality": ("best", "fast"),
+                   "theme": ("dark", "light", "system")}  # fmt: skip
         if value not in allowed.get(name, ()):
             raise PlaudError("Onbekende instelling.")
         self.settings.set(name, value)
@@ -116,8 +135,9 @@ class App:
 
     # --- bibliotheek -----------------------------------------------------------------------
 
-    def transcript(self, relative):
-        return self.library.transcript(relative)
+    def detail(self, relative):
+        with self.library.lock:
+            return {**self.library.details(relative), "lines": self.library.lines(relative)}
 
     def audio(self, relative):
         return base64.b64encode(self.library.audio(relative)).decode()
@@ -142,6 +162,194 @@ class App:
 
     def delete_folder(self, relative):
         self.library.delete_folder(relative)
+
+    def set_tags(self, relative, tags):
+        names = [" ".join(str(tag).replace(",", " ").split())[:40] for tag in tags]
+        self.library.change(relative, lambda d: d.update(tags=list(dict.fromkeys(filter(None, names)))))
+
+    def set_sensitive(self, relative, sensitive):
+        self.library.change(relative, lambda d: d.update(sensitive=bool(sensitive)))
+
+    def edit_line(self, relative, index, before, text, speaker=None):
+        self.library.edit_line(relative, index, before, text, speaker)
+
+    def rename_speaker(self, relative, old, new):
+        self.library.rename_speaker(relative, old, new)
+
+    def transcribe_again(self, relative):
+        self.library.drop_transcript(relative)
+        self.retry_transcription(relative)
+
+    # --- woordenlijst ------------------------------------------------------------------------
+
+    def remember(self, relative: str, wrong: str, right: str) -> None:
+        """Verbetert een woord in dit transcript en in alle volgende."""
+        wrong, right = " ".join(wrong.split()), " ".join(right.split())
+        if not wrong or not right:
+            raise PlaudError("Vul beide woorden in.")
+        self.settings.set("words", {**self.settings.get("words"), wrong: right})
+        self.library.replace_word(relative, wrong, right)
+
+    def set_words(self, text: str) -> None:
+        """Eén per regel: "fout = goed", of alleen een naam die goed herkend moet worden."""
+        words = {}
+        for line in text.splitlines():
+            wrong, _, right = (" ".join(part.split()) for part in line.partition("="))
+            if wrong:
+                words[wrong] = right or wrong
+        self.settings.set("words", words)
+
+    # --- Claude ------------------------------------------------------------------------------
+
+    def check_claude(self) -> dict:
+        self._claude = {"checked": True, **self.claude.status()}
+        return self._claude
+
+    def install_claude(self) -> None:
+        self.claude.install()
+
+    def login_claude(self) -> None:
+        self.claude.login()
+
+    def stop_claude(self) -> None:
+        self.claude.cancel()
+
+    def _readable(self, relative: str) -> tuple[str, str]:
+        text = self.library.transcript(relative)
+        if text is None:
+            raise PlaudError("Er is nog geen transcript.")
+        return relative.removesuffix(".ogg"), text
+
+    def _check_allowed(self, relative: str, allow: bool) -> None:
+        """Zonder uitdrukkelijke toestemming voor deze opname gaat er niets naar Claude."""
+        details = self.library.details(relative)
+        if details["sensitive"]:
+            raise PlaudError("Deze opname staat op gevoelig en gaat daarom nooit naar Claude.")
+        if not details["allowed"]:
+            if not allow:
+                raise PlaudError("Geef eerst toestemming om dit transcript naar Claude te sturen.")
+            self.library.change(relative, lambda d: d.update(allowed=True))
+
+    def _think(self, kind: str, prompt: str, done, relative: str | None = None, folder: str | None = None) -> None:
+        if not self._claude["linked"] and not self.check_claude()["linked"]:
+            raise PlaudError("Claude is nog niet gekoppeld. Doe dit bij Instellingen.")
+        if not self._ai_lock.acquire(blocking=False):
+            raise PlaudError("Claude is nog bezig met de vorige opdracht.")
+        self._ai = {"busy": True, "kind": kind, "folder": folder, "text": "", "error": None}
+        self.library.thinking = self.library.path(relative) if relative else None
+
+        def work() -> None:
+            error = None
+            try:
+                answer = self.claude.ask(prompt, lambda text: self._ai.update(text=text))
+                with self.library.lock:
+                    target = self.library.thinking  # kan intussen verplaatst zijn
+                    if relative is None:
+                        done(None, answer)
+                    elif target is not None:
+                        done(self.library.relative(target), answer)
+            except PlaudError as e:
+                error = str(e)
+            except Exception:
+                log.exception("opdracht aan Claude mislukt")
+                error = "De opdracht aan Claude is mislukt. Zie het logboek."
+            finally:
+                with self.library.lock:
+                    self.library.thinking = None
+                    self._ai = {"busy": False, "kind": kind, "folder": folder, "text": "", "error": error}
+                self._ai_lock.release()
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def summarize(self, relative: str, style: str, own: str = "", allow: bool = False) -> None:
+        if style not in claude.STYLES and style != "eigen" or style == "eigen" and not own.strip():
+            raise PlaudError("Kies een soort samenvatting of beschrijf wat je wilt.")
+        transcript = self._readable(relative)
+        self._check_allowed(relative, allow)
+        label = "Eigen wens" if style == "eigen" else claude.STYLES[style][0]
+
+        def done(where: str, answer: str) -> None:
+            entry = {"id": uuid.uuid4().hex[:8], "style": label, "text": answer, "time": int(time.time())}
+            self.library.change(
+                where, lambda d: d.update(summaries=[*d["summaries"], entry], chosen=entry["id"])
+            )
+
+        prompt = claude.build_prompt([transcript], claude.summary_request(style, own.strip()))
+        self._think("summary", prompt, done, relative)
+
+    def choose_summary(self, relative: str, summary: str) -> None:
+        if summary not in [s["id"] for s in self.library.details(relative)["summaries"]]:
+            raise PlaudError("Deze samenvatting bestaat niet meer.")
+        self.library.change(relative, lambda d: d.update(chosen=summary))
+
+    def delete_summary(self, relative: str, summary: str) -> None:
+        def edit(details: dict) -> None:
+            details["summaries"] = [s for s in details["summaries"] if s["id"] != summary]
+            if details["chosen"] == summary:
+                details["chosen"] = details["summaries"][-1]["id"] if details["summaries"] else None
+
+        self.library.change(relative, edit)
+
+    def mindmap(self, relative: str, allow: bool = False) -> None:
+        transcript = self._readable(relative)
+        self._check_allowed(relative, allow)
+        self._think(
+            "mindmap", claude.build_prompt([transcript], claude.MINDMAP),
+            lambda where, answer: self.library.change(where, lambda d: d.update(mindmap=answer)), relative,
+        )  # fmt: skip
+
+    def ask(self, relative: str | None, folder: str | None, question: str, allow: bool = False) -> None:
+        """Een vraag over één opname, of over alle opnames in een map ("" is alles)."""
+        question = question.strip()
+        if not question:
+            raise PlaudError("Typ eerst een vraag.")
+
+        def turn(answer: str) -> dict:
+            return {"question": question, "answer": answer, "time": int(time.time())}
+
+        if relative is not None:
+            transcript = self._readable(relative)
+            self._check_allowed(relative, allow)
+            chat = self.library.details(relative)["chat"]
+            self._think(
+                "ask", claude.build_prompt([transcript], question, chat),
+                lambda where, answer: self.library.change(where, lambda d: d["chat"].append(turn(answer))), relative,
+            )  # fmt: skip
+            return
+
+        chosen, used, left = [], 0, 0
+        for r in self.library.snapshot()["recordings"]:
+            if folder and r["folder"] != folder and not r["folder"].startswith(folder + "/"):
+                continue
+            if not r["transcribed"] or r["sensitive"] or not (r["allowed"] or allow):
+                left += 1
+                continue
+            name, text = self._readable(r["id"])
+            if used + len(text) > MAX_TEXT:
+                left += 1
+                continue
+            used += len(text)
+            when = time.strftime("%d-%m-%Y %H:%M", time.localtime(r["time"]))
+            chosen.append((r["id"], f"{name} ({when})", text))
+        if not chosen:
+            raise PlaudError("Er zijn hier geen transcripten die naar Claude mogen.")
+        for recording, _, _ in chosen:
+            self._check_allowed(recording, allow)
+        request = f"{question}\n\nNoem bij elk punt uit welk transcript het komt."
+        chat = self._folder_chats.setdefault(folder or "", [])
+        prompt = claude.build_prompt([(name, text) for _, name, text in chosen], request, chat)
+
+        def done(_, answer: str) -> None:
+            note = f"{len(chosen)} gebruikt" + (f", {left} niet meegenomen" if left else "")
+            chat.append({**turn(answer), "note": note})
+
+        self._think("ask", prompt, done, folder=folder or "")
+
+    def clear_chat(self, relative: str | None, folder: str | None = None) -> None:
+        if relative is not None:
+            self.library.change(relative, lambda d: d.update(chat=[]))
+        else:
+            self._folder_chats.pop(folder or "", None)
 
     # --- koppelen --------------------------------------------------------------------------
 
@@ -314,10 +522,14 @@ class App:
 
         self._text.update(busy=True, message="Transcriberen…", progress=None, error=None)
         try:
-            text = self.transcriber.transcribe(
-                path, self.settings.get("language"), self.settings.get("quality"), status
-            )
-            self.library.finish_transcript(text)
+            words = self.settings.get("words")
+            lines = self.transcriber.transcribe(
+                path, self.settings.get("language"), self.settings.get("quality"), status,
+                list(dict.fromkeys(words.values())),
+            )  # fmt: skip
+            for line in lines:
+                line["text"] = replace_words(line["text"], words)
+            self.library.finish_transcript(lines)
         except Exception as e:
             log.exception("transcriberen mislukt")
             with self.library.lock:

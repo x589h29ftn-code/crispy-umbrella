@@ -53,8 +53,10 @@ def test_rename_and_transcript_follow_while_transcribing(library):
     folder = library.create_folder("", "Klant")
     [moved] = library.move([renamed], folder)
     library.rename_folder(folder, "Klant B")
-    library.finish_transcript("[00:00:00] hallo")
-    assert library.transcript(moved.replace("Klant", "Klant B")) == "[00:00:00] hallo"
+    library.finish_transcript([{"at": "00:00:00", "speaker": "Spreker 1", "text": "hallo"}])
+    moved = moved.replace("Klant", "Klant B")
+    assert library.transcript(moved) == "[00:00:00] Spreker 1: hallo\n"
+    assert library.lines(moved) == [{"at": "00:00:00", "speaker": "Spreker 1", "text": "hallo"}]
     assert library.pending(set()) is None
 
 
@@ -76,6 +78,74 @@ def test_search_and_pending(library):
     assert library.search("LOON besproken") == [old]
     assert library.relative(library.pending(set())) == new
     assert library.pending({library.path(new)}) is None
+
+
+def test_speakers_words_and_manual_edits(library):
+    one = add(library)
+    library.transcribing = library.path(one)
+    library.finish_transcript(
+        [
+            {"at": "00:00:00", "speaker": "Spreker 1", "text": "Let op: Jansen komt."},
+            {"at": "00:00:05", "speaker": "Spreker 2", "text": "Goed, jansen en Jansens."},
+        ]
+    )
+    library.rename_speaker(one, "Spreker 1", "Mevr. De Vries")
+    library.replace_word(one, "Jansen", "Janssen")
+    library.edit_line(one, 1, "Goed, Janssen en Jansens.", "Prima.", "Mevr. De Vries")
+    assert library.transcript(one) == (
+        "[00:00:00] Mevr. De Vries: Let op: Janssen komt.\n[00:00:05] Mevr. De Vries: Prima.\n"
+    )
+    assert library.details(one)["speakers"] == ["Mevr. De Vries"]
+    with pytest.raises(PlaudError, match="intussen gewijzigd"):
+        library.edit_line(one, 1, "Goed, Janssen en Jansens.", "x", None)
+
+
+def test_everything_moves_together_and_own_edits_survive(library):
+    one = add(library, "tekst")
+
+    def summary(name, text):
+        return lambda d: d.update(summaries=[*d["summaries"], {"id": name, "text": text}], chosen=name)
+
+    library.change(one, lambda d: d.update(tags=["btw"]))
+    library.change(one, summary("a", "# Eerste"))
+    folder = library.create_folder("", "Klant")
+    [moved] = library.move([one], folder)
+    path = library.path(moved)
+    assert sorted(p.suffix for p in path.parent.iterdir()) == [".json", ".md", ".ogg", ".txt"]
+    assert not list((library.root / "Nieuw").iterdir())
+    library.change(moved, summary("b", "# Tweede"))
+    assert path.with_suffix(".md").read_text("utf-8-sig") == "# Tweede"
+    path.with_suffix(".md").write_text("zelf verbeterd", "utf-8")
+    library.change(moved, lambda d: d.update(chosen="a"))
+    assert path.with_suffix(".md").read_text("utf-8-sig") == "# Eerste"
+    kept = [p for p in path.parent.glob("*eigen versie*")]
+    assert [p.read_text("utf-8") for p in kept] == ["zelf verbeterd"]
+    assert library.search("btw tweede") == [moved]
+    path.with_suffix(".json").write_text("[kapot", "utf-8")
+    assert library.snapshot()["recordings"][0]["tags"] == []  # geen vastloper
+    assert library.transcript(moved) == "tekst"
+
+
+def test_speaker_assignment():
+    from plaud_sync.speakers import assign, to_cards
+
+    turns = [(0.0, 4.0, 3), (4.0, 9.0, 0), (9.5, 12.0, 3)]
+    segments = [
+        {"start": 0.2, "end": 3.8, "text": " Goedemorgen.", "words": []},
+        {
+            "start": 4.0,
+            "end": 11.5,
+            "text": " Dag samen. Ga zitten.",
+            "words": [(4.1, 5.0, " Dag"), (5.0, 6.5, " samen."), (9.6, 10.2, " Ga"), (10.2, 11.4, " zitten.")],
+        },
+    ]
+    assert [(c["speaker"], c["text"]) for c in to_cards(assign(segments, turns))] == [
+        ("Spreker 1", "Goedemorgen."),
+        ("Spreker 2", "Dag samen."),
+        ("Spreker 1", "Ga zitten."),
+    ]
+    alone = to_cards(assign(segments, []))
+    assert [(c["speaker"], c["text"]) for c in alone] == [(None, "Goedemorgen. Dag samen. Ga zitten.")]
 
 
 def test_whisper_can_read_our_audio(tmp_path):

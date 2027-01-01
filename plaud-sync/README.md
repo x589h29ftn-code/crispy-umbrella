@@ -1,7 +1,8 @@
 # Plaud Sync
 
 Haalt opnames via Bluetooth van een Plaud Note Pro naar je eigen Windows-pc en zet ze daar om in
-tekst. De opnames gaan niet langs de cloud van Plaud.
+tekst, met sprekers. De opnames gaan niet langs de cloud van Plaud. Wie wil, koppelt zijn
+Claude-abonnement voor samenvattingen, mindmaps en vragen.
 
 ## Installeren
 
@@ -20,16 +21,35 @@ sluit de app. De recorder praat met één apparaat tegelijk.
 2. Druk op de knop van de Note Pro zodat hij wakker is en klik op **Synchroniseren**.
 3. Bij de eerste opname wordt het spraakmodel gedownload (1,6 GB, eenmalig).
 
-Daarna is er geen internet meer nodig.
+Daarna is er voor ophalen en transcriberen geen internet meer nodig.
 
-## Mapjes
+## Mapjes, labels en transcripten
 
-Mappen in het programma zijn gewone Windows-mappen in `C:\Users\<jij>\Plaud opnames`. Nieuwe opnames
-komen in **Nieuw**. Sleep ze naar een map, of kies een map boven het transcript. Ctrl+klik kiest er
-meerdere. Elke opname is een `.ogg` (geluid) met een `.txt` (transcript) ernaast.
+- Mappen zijn gewone Windows-mappen in `C:\Users\<jij>\Plaud opnames`. Nieuwe opnames komen in
+  **Nieuw**. Sleep ze naar een map; Ctrl+klik kiest er meerdere.
+- Klik op een regel om die te beluisteren, op een spreker om de naam te geven en op het potlood om
+  tekst te verbeteren. Een verbeterd woord kan het programma onthouden voor volgende transcripten.
+- Bij elke opname (`.ogg`) horen een `.txt` (transcript), een `.md` (gekozen samenvatting) en een
+  `.json` (labels, versies, mindmap en vragen). Ze verhuizen samen mee. Verplaats ze in Verkenner dus
+  ook samen.
 
 Kies liever geen map in OneDrive of Dropbox: dan staan de opnames alsnog in een cloud. Maak wel zelf
 een back-up.
+
+## Claude koppelen (mag, hoeft niet)
+
+Open **Instellingen → Claude**, installeer Claude Code en log in met je Claude-account (Pro, Max, Team
+of Enterprise; het gratis account werkt niet). Inloggen gebeurt bij Anthropic zelf. Dit programma ziet
+je wachtwoord niet en start alleen het programma van Anthropic op jouw pc. Het gebruik telt mee voor
+de limieten van je abonnement.
+
+- Per opname vraagt het programma één keer toestemming voordat de tekst naar Claude gaat. Het geluid
+  gaat nooit mee.
+- Zet je een opname op **Gevoelig**, dan gaat die nooit naar Claude.
+- **Klantgegevens?** Bij Pro en Max mag Anthropic gesprekken voor training gebruiken als die keuze
+  aan staat. Zet hem uit op <https://claude.ai/settings/data-privacy-controls>. Bij Team en Enterprise
+  gebeurt dat standaard niet; die passen beter bij kantoorgebruik.
+- Controleer een samenvatting altijd; klik op een tijdstip om het na te luisteren.
 
 ## Wat gaat er naar buiten?
 
@@ -37,7 +57,8 @@ een back-up.
 |---|---|---|
 | Je inlog en het serienummer van de recorder | Plaud | Alleen bij het koppelen |
 | Niets (alleen een download van het spraakmodel) | huggingface.co | Eén keer per model |
-| Opnames en transcripten | Nergens heen | Nooit |
+| De tekst van een transcript en je vraag | Anthropic (Claude) | Alleen na jouw toestemming |
+| Geluid | Nergens heen | Nooit |
 
 Het programma wist nooit iets op de recorder. Het zet daar alleen de klok gelijk, zodat de datums kloppen.
 
@@ -46,7 +67,8 @@ Het programma wist nooit iets op de recorder. Het zet daar alleen de klok gelijk
 - **Werk de firmware van de recorder niet zomaar bij.** Het programma ondersteunt protocol 20; nieuwere
   firmware met protocol 30 werkt niet.
 - De gebruikersvoorwaarden van Plaud lijken software van derden niet toe te staan.
-- Het transcript geeft niet aan wie er spreekt.
+- Sprekers heten eerst "Spreker 1, 2, …". Het programma onthoudt bewust geen stemmen: dat zijn
+  biometrische gegevens.
 - De sleutel staat versleuteld op je pc en werkt alleen onder jouw Windows-account. De opnames zelf
   zijn niet versleuteld; gebruik BitLocker.
 - Gaat er iets mis? Het logboek staat in `%LOCALAPPDATA%\PlaudSync\logboek.txt`.
@@ -55,8 +77,10 @@ Het programma wist nooit iets op de recorder. Het zet daar alleen de klok gelijk
 
 ```
 pip install -e . pytest playwright
+python haal_modellen.py
 python -m pytest
 python -m plaud_sync
 ```
 
-`tests/fake_device.py` bootst de recorder na, dus testen kan zonder apparaat. Bronnen: zie `NOTICE`.
+`tests/fake_device.py` bootst de recorder na en `tests/fake_claude.py` Claude Code, dus testen kan
+zonder apparaat en zonder account. Bronnen: zie `NOTICE`.

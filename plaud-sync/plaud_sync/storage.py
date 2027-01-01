@@ -72,7 +72,7 @@ def load_keys() -> dict | None:
 class Settings:
     """Kleine JSON-opslag: gekozen map, taal, en welke opnames al zijn opgehaald."""
 
-    DEFAULTS = {"root": None, "language": "nl", "quality": "best", "fetched": {}}
+    DEFAULTS = {"root": None, "language": "nl", "quality": "best", "theme": "dark", "words": {}, "fetched": {}}
 
     def __init__(self) -> None:
         self._path = app_dir() / "settings.json"

@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from collections.abc import Callable
 from pathlib import Path
 
+from . import speakers
 from .protocol import PlaudError
 from .storage import app_dir
+
+log = logging.getLogger(__name__)
 
 MODELS = {"best": "large-v3-turbo", "fast": "small"}
 NO_SPEECH = "(geen spraak herkend)"
@@ -50,18 +54,45 @@ class Transcriber:
         return model
 
     def transcribe(
-        self, audio: Path, language: str, quality: str, status: Callable[[str, float | None], None]
-    ) -> str:
+        self,
+        audio: Path,
+        language: str,
+        quality: str,
+        status: Callable[[str, float | None], None],
+        words: list[str] = (),
+    ) -> list[dict]:
+        """Blokken tekst met tijd en spreker: [{at, speaker, text}, ...]."""
+        from faster_whisper.audio import decode_audio
+
         model = self._model(MODELS[quality], status)
         status("Transcriberen…", 0)
-        segments, info = model.transcribe(
-            str(audio),
+        samples = decode_audio(str(audio))
+        found, info = model.transcribe(
+            samples,
             language=None if language == "auto" else language,
             vad_filter=True,
             condition_on_previous_text=False,
+            word_timestamps=True,
+            hotwords=", ".join(words)[:400] or None,
         )
-        lines = []
-        for segment in segments:
-            lines.append(f"[{timestamp(segment.start)}] {segment.text.strip()}")
-            status("Transcriberen…", min(1, segment.end / info.duration) if info.duration else None)
-        return "\n".join(lines or [NO_SPEECH]) + "\n"
+        segments = []
+        for s in found:
+            segments.append(
+                {
+                    "start": s.start,
+                    "end": s.end,
+                    "text": s.text,
+                    "words": [(w.start, w.end, w.word) for w in s.words or []],
+                }
+            )
+            status("Transcriberen…", min(1, s.end / info.duration) if info.duration else None)
+        if not segments:
+            return [{"at": timestamp(0), "speaker": None, "text": NO_SPEECH}]
+        status("Sprekers herkennen…", None)
+        try:
+            turns = speakers.find_turns(samples)
+        except Exception:  # een transcript zonder sprekers is beter dan geen transcript
+            log.exception("sprekers herkennen mislukt")
+            turns = []
+        cards = speakers.to_cards(speakers.assign(segments, turns))
+        return [{"at": timestamp(c["start"]), "speaker": c["speaker"], "text": c["text"]} for c in cards]

@@ -1,11 +1,15 @@
 """De opnames op schijf. Mapjes zijn gewone Windows-mappen; er is geen aparte database.
 
-Een opname is een .ogg-bestand, met het transcript ernaast in een .txt met dezelfde naam.
+Naast elke opname (.ogg) staan bestanden met dezelfde naam:
+  .txt   het transcript, regels als "[00:01:14] Spreker 1: tekst"
+  .md    de gekozen samenvatting
+  .json  labels, sprekers, alle samenvattingen, mindmap en vragen
 Wat je in Verkenner verplaatst of hernoemt, klopt dus vanzelf ook in het programma.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import threading
@@ -16,6 +20,8 @@ from .protocol import PlaudError, ogg_duration
 from .storage import write_atomic
 
 INBOX = "Nieuw"
+COMPANIONS = (".txt", ".md", ".json")  # verhuizen altijd mee met de opname
+_LINE = re.compile(r"^\[(\d+:\d\d:\d\d)\] ?(.*)$")
 _RESERVED = re.compile(r"(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?", re.IGNORECASE)
 
 
@@ -26,6 +32,20 @@ def clean_name(name: str) -> str:
     return name
 
 
+def clean_speaker(name: str) -> str:
+    name = " ".join(str(name).replace(":", " ").split())[:60]
+    if not name:
+        raise PlaudError("Geef de spreker een naam.")
+    return name
+
+
+def replace_words(text: str, corrections: dict[str, str]) -> str:
+    """Vervangt hele woorden; "Jan" raakt "Jansen" dus niet."""
+    for wrong, right in corrections.items():
+        text = re.sub(rf"(?<!\w){re.escape(wrong)}(?!\w)", lambda _, right=right: right, text, flags=re.I)
+    return text
+
+
 def _busy(action: str) -> PlaudError:
     return PlaudError(f"{action} lukt niet: het bestand of de map is in gebruik door een ander programma.")
 
@@ -34,6 +54,7 @@ class Library:
     def __init__(self, root: Path):
         self.lock = threading.RLock()
         self._durations: dict[tuple, float | None] = {}
+        self._details: dict[Path, tuple] = {}
         self.open(root)
 
     def open(self, root: Path) -> None:
@@ -43,7 +64,9 @@ class Library:
             except OSError as e:
                 raise PlaudError(f"De map {root} is niet bruikbaar.") from e
             self.root = root.resolve()
-            self.transcribing: Path | None = None  # blijft kloppen als je hem intussen verplaatst
+            # Waar nu aan gewerkt wordt; blijft kloppen als je de opname intussen verplaatst.
+            self.transcribing: Path | None = None
+            self.thinking: Path | None = None
 
     def path(self, relative: str) -> Path:
         """Pad binnen de hoofdmap; alles daarbuiten wordt geweigerd."""
@@ -91,6 +114,7 @@ class Library:
                     key = (path, stat.st_size, stat.st_mtime_ns)
                     if key not in self._durations:
                         self._durations[key] = ogg_duration(path)
+                    details, revision = self._details_of(path)
                     recordings.append(
                         {
                             "id": self.relative(path),
@@ -99,11 +123,82 @@ class Library:
                             "time": stat.st_mtime,
                             "duration": self._durations[key],
                             "transcribed": path.with_suffix(".txt").exists(),
+                            "tags": details["tags"],
+                            "sensitive": details["sensitive"],
+                            "allowed": details["allowed"],
+                            "summarized": bool(details["summaries"]),
+                            "revision": revision,
                         }
                     )
         folders.sort(key=lambda f: (f.split("/")[0] != INBOX, [part.lower() for part in f.split("/")]))
         recordings.sort(key=lambda r: r["time"], reverse=True)
         return {"folders": folders, "recordings": recordings}
+
+    # --- gegevens bij een opname ---------------------------------------------------------
+
+    def _details_of(self, path: Path) -> tuple[dict, str]:
+        """Inhoud van de .json, plus een kenmerk dat verandert zodra transcript of gegevens wijzigen."""
+        stamps = []
+        for suffix in (".txt", ".json"):
+            try:
+                stat = path.with_suffix(suffix).stat()
+                stamps.append((stat.st_mtime_ns, stat.st_size))
+            except OSError:
+                stamps.append(None)
+        cached = self._details.get(path)
+        if cached is None or cached[0] != stamps[1]:
+            stored = {}
+            if stamps[1]:
+                try:
+                    stored = json.loads(path.with_suffix(".json").read_text("utf-8"))
+                except (OSError, ValueError):
+                    pass
+            details = {"tags": [], "speakers": [], "sensitive": False, "allowed": False,
+                       "summaries": [], "chosen": None, "mindmap": None, "chat": []}  # fmt: skip
+            if isinstance(stored, dict):
+                for name, default in details.items():
+                    value = stored.get(name)
+                    if default is None or isinstance(value, type(default)):
+                        details[name] = value
+            self._details[path] = cached = (stamps[1], details)
+        return cached[1], repr(stamps)
+
+    def details(self, relative: str) -> dict:
+        with self.lock:
+            return json.loads(json.dumps(self._details_of(self._recording(relative))[0]))
+
+    def change(self, relative: str, edit) -> None:
+        """Past de gegevens bij een opname aan en houdt de .md gelijk met de gekozen samenvatting."""
+        with self.lock:
+            path, details = self._recording(relative), self.details(relative)
+            before = self._chosen_text(details)
+            edit(details)
+            write_atomic(path.with_suffix(".json"), json.dumps(details, ensure_ascii=False, indent=1).encode())
+            after = self._chosen_text(details)
+            if after != before:
+                self._write_summary(path.with_suffix(".md"), before, after)
+
+    def _write_summary(self, file: Path, before: str | None, after: str | None) -> None:
+        if file.exists() and file.read_text("utf-8-sig", errors="replace") != before:
+            # Zelf aangepast, bijvoorbeeld in Word of Kladblok: dat werk overschrijven we niet.
+            number = 1
+            while (kept := file.with_name(f"{file.stem} - eigen versie {number}.md")).exists():
+                number += 1
+            file.rename(kept)
+        if after:
+            write_atomic(file, after.encode("utf-8-sig"))
+        else:
+            file.unlink(missing_ok=True)
+
+    @staticmethod
+    def _chosen_text(details: dict) -> str | None:
+        return next((s["text"] for s in details["summaries"] if s["id"] == details["chosen"]), None)
+
+    def all_tags(self) -> list[str]:
+        with self.lock:
+            return sorted({t for r in self.snapshot()["recordings"] for t in r["tags"]}, key=str.lower)
+
+    # --- transcript ----------------------------------------------------------------------
 
     def transcript(self, relative: str) -> str | None:
         try:
@@ -111,11 +206,80 @@ class Library:
         except FileNotFoundError:
             return None
 
+    def lines(self, relative: str) -> list[dict] | None:
+        """Het transcript in blokken: [{at, speaker, text}, ...]."""
+        text = self.transcript(relative)
+        if text is None:
+            return None
+        speakers = self.details(relative)["speakers"]
+        lines = []
+        for raw in filter(None, text.splitlines()):
+            match = _LINE.match(raw)
+            at, rest = match.groups() if match else (None, raw)
+            speaker = next((name for name in speakers if rest.startswith(name + ": ")), None)
+            lines.append({"at": at, "speaker": speaker, "text": rest[len(speaker) + 2 :] if speaker else rest})
+        return lines
+
+    def _write_lines(self, path: Path, lines: list[dict]) -> None:
+        text = "".join(
+            (f"[{line['at']}] " if line["at"] else "")
+            + (f"{line['speaker']}: " if line["speaker"] else "")
+            + " ".join(line["text"].split())
+            + "\n"
+            for line in lines
+        )
+        # Met BOM, zodat ook Word en oudere Windows-programma's de tekens goed lezen.
+        write_atomic(path.with_suffix(".txt"), text.encode("utf-8-sig"))
+
+    def _save_lines(self, relative: str, lines: list[dict]) -> None:
+        names = list(dict.fromkeys(line["speaker"] for line in lines if line["speaker"]))
+        # Eerst de namen, dan de tekst: zo is een spreker nooit onbekend bij het lezen.
+        self.change(relative, lambda d: d.update(speakers=list(dict.fromkeys(names + d["speakers"]))))
+        self._write_lines(self._recording(relative), lines)
+        self.change(relative, lambda d: d.update(speakers=names))
+
+    def edit_line(self, relative: str, index: int, before: str, text: str, speaker: str | None) -> None:
+        with self.lock:
+            lines = self.lines(relative) or []
+            if not 0 <= index < len(lines) or lines[index]["text"] != before:
+                raise PlaudError("Het transcript is intussen gewijzigd. Probeer het opnieuw.")
+            if not text.strip():
+                raise PlaudError("De tekst mag niet leeg zijn.")
+            lines[index].update(text=text, speaker=clean_speaker(speaker) if speaker else None)
+            self._save_lines(relative, lines)
+
+    def rename_speaker(self, relative: str, old: str, new: str) -> None:
+        with self.lock:
+            lines, new = self.lines(relative) or [], clean_speaker(new)
+            for line in lines:
+                if line["speaker"] == old:
+                    line["speaker"] = new
+            self._save_lines(relative, lines)
+
+    def replace_word(self, relative: str, wrong: str, right: str) -> None:
+        with self.lock:
+            lines = self.lines(relative) or []
+            for line in lines:
+                line["text"] = replace_words(line["text"], {wrong: right})
+            self._save_lines(relative, lines)
+
+    def drop_transcript(self, relative: str) -> None:
+        """Zet het transcript in de Prullenbak, zodat de opname opnieuw wordt getranscribeerd."""
+        from send2trash import send2trash
+
+        with self.lock:
+            text = self._recording(relative).with_suffix(".txt")
+            try:
+                if text.exists():
+                    send2trash(text)
+            except OSError as e:
+                raise _busy("Opnieuw transcriberen") from e
+
     def audio(self, relative: str) -> bytes:
         return self._recording(relative).read_bytes()
 
     def search(self, query: str) -> list[str]:
-        """Opnames waarvan de naam of het transcript alle zoekwoorden bevat."""
+        """Opnames met alle zoekwoorden in naam, labels, transcript of samenvattingen."""
         words = query.lower().split()
         hits = []
         for folder, files in self._walk():
@@ -124,7 +288,9 @@ class Library:
                 if path.suffix.lower() != ".ogg":
                     continue
                 relative = self.relative(path)
-                text = f"{relative}\n{self.transcript(relative) or ''}".lower()
+                details = self._details_of(path)[0]
+                parts = [relative, self.transcript(relative) or "", *details["tags"]]
+                text = "\n".join(parts + [s["text"] for s in details["summaries"]]).lower()
                 if all(word in text for word in words):
                     hits.append(relative)
         return hits
@@ -142,11 +308,11 @@ class Library:
     # --- schrijven -----------------------------------------------------------------------
 
     def _free(self, folder: Path, stem: str) -> Path:
-        """Een pad zonder bestaande opname of transcript: "naam", "naam (2)", ..."""
+        """Een pad waar nog niets met die naam staat: "naam", "naam (2)", ..."""
         number = 1
         while True:
             path = folder / f"{stem}{f' ({number})' if number > 1 else ''}.ogg"
-            if not path.exists() and not path.with_suffix(".txt").exists():
+            if not any(path.with_suffix(suffix).exists() for suffix in (".ogg", *COMPANIONS)):
                 return path
             number += 1
 
@@ -160,20 +326,23 @@ class Library:
             return path
 
     def _relocate(self, source: Path, target: Path) -> Path:
-        source_text, target_text = source.with_suffix(".txt"), target.with_suffix(".txt")
+        done: list[tuple[Path, Path]] = []
         try:
-            os.rename(source, target)
-            if source_text.exists():
-                try:
-                    os.rename(source_text, target_text)
-                except OSError:
-                    os.rename(target, source)  # opname en transcript blijven altijd bij elkaar
-                    raise
+            for suffix in (".ogg", *COMPANIONS):
+                old, new = source.with_suffix(suffix), target.with_suffix(suffix)
+                if old.exists():
+                    os.rename(old, new)
+                    done.append((old, new))
         except OSError as e:
+            for old, new in reversed(done):  # de opname en wat erbij hoort blijven altijd samen
+                os.rename(new, old)
             raise _busy("Verplaatsen") from e
-        if self.transcribing == source:
-            self.transcribing = target
+        self._follow(lambda path: target if path == source else path)
         return target
+
+    def _follow(self, moved) -> None:
+        self.transcribing = self.transcribing and moved(self.transcribing)
+        self.thinking = self.thinking and moved(self.thinking)
 
     def move(self, relatives: list[str], folder: str) -> list[str]:
         with self.lock:
@@ -202,13 +371,12 @@ class Library:
         with self.lock:
             for path in [self._recording(r) for r in relatives]:
                 try:
-                    for file in (path, path.with_suffix(".txt")):
+                    for file in (path, *(path.with_suffix(suffix) for suffix in COMPANIONS)):
                         if file.exists():
                             send2trash(file)
                 except OSError as e:
                     raise _busy("Verwijderen") from e
-                if self.transcribing == path:
-                    self.transcribing = None
+                self._follow(lambda active, gone=path: None if active == gone else active)
 
     def create_folder(self, parent: str, name: str) -> str:
         with self.lock:
@@ -229,8 +397,7 @@ class Library:
                 os.rename(source, target)
             except OSError as e:
                 raise _busy("Hernoemen") from e
-            if self.transcribing and source in self.transcribing.parents:
-                self.transcribing = target / self.transcribing.relative_to(source)
+            self._follow(lambda p: target / p.relative_to(source) if source in p.parents else p)
             return self.relative(target)
 
     def delete_folder(self, relative: str) -> None:
@@ -246,10 +413,9 @@ class Library:
             raise PlaudError(f"De map “{path.name}” hoort bij het programma en blijft staan.")
         return path
 
-    def finish_transcript(self, text: str) -> None:
+    def finish_transcript(self, lines: list[dict]) -> None:
         """Schrijf het transcript naast de opname, ook als die tijdens het werk verplaatst is."""
         with self.lock:
             path, self.transcribing = self.transcribing, None
             if path and path.exists():
-                # Met BOM, zodat ook Word en oudere Windows-programma's de tekens goed lezen.
-                write_atomic(path.with_suffix(".txt"), text.encode("utf-8-sig"))
+                self._save_lines(self.relative(path), lines)

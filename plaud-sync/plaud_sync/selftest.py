@@ -1,7 +1,7 @@
 """Controle van het gebouwde Windows-programma: PlaudSync.exe --zelftest <uitslag.txt> <spraak.wav>
 
 Draait bij elke build. Controleert wat alleen in de echte .exe te zien is: de sleutelkluis, het
-Bluetooth-onderdeel, de spraakherkenning, het venster en het uitlezen van de inlogcode.
+Bluetooth-onderdeel, de spraak- en sprekerherkenning, Claude Code, het venster en de inlogcode.
 """
 
 from __future__ import annotations
@@ -53,7 +53,26 @@ def _check_speech(source: Path) -> str:
     assert app.transcribe_next(), "niets te transcriberen"
     text = app.library.transcript("Nieuw/test.ogg")
     assert text and "invoice" in text.lower(), f"onverwachte tekst: {text!r} {app._text}"
+    assert "Spreker 1: " in text, f"geen sprekers herkend: {text!r}"
     return text.strip()
+
+
+def _check_claude() -> str:
+    """Op de bouwserver is niemand ingelogd; we verwachten dus precies die melding van Claude Code."""
+    from .claude import Claude
+    from .protocol import PlaudError
+
+    claude = Claude()
+    status = claude.status()
+    assert status["installed"], "Claude Code niet gevonden"
+    if status["linked"]:
+        return "ingelogd"
+    try:
+        claude.ask("Zeg hallo.\n", lambda text: None)
+    except PlaudError as e:
+        assert "niet (meer) ingelogd" in str(e), str(e)
+        return "gevonden, nog niet ingelogd"
+    raise AssertionError("antwoord zonder inlog")
 
 
 class _LoginPage(http.server.BaseHTTPRequestHandler):
@@ -109,6 +128,7 @@ def run(args: list[str]) -> int:
         "sleutels": _check_keys,
         "bluetooth": _check_bluetooth,
         "spraak": lambda: _check_speech(speech),
+        "claude": _check_claude,
         "venster": _check_window,
     }
     for name, check in checks.items():

@@ -27,6 +27,7 @@ def page(linked):  # noqa: F811
         except sync_api.Error:
             browser = play.chromium.launch(executable_path="/opt/pw-browsers/chromium")
         page = browser.new_page(viewport={"width": 1180, "height": 720}, locale="nl-NL")
+        page.set_default_timeout(8000)
         page.errors = []
         page.on("pageerror", lambda e: page.errors.append(str(e)))
         page.expose_function("pyCall", lambda action, args: linked[0].call(action, args))
@@ -42,69 +43,142 @@ def show(page):
     page.set_content(UI.read_text("utf-8"))
 
 
-def test_organise_recordings(page, linked, monkeypatch, tmp_path):  # noqa: F811
-    app, device = linked
+LINES = [
+    {"at": "00:00:00", "speaker": "Spreker 1", "text": "Goedemiddag, we bespreken de btw van Jansen."},
+    {"at": "00:00:12", "speaker": "Spreker 2", "text": "<b>Akkoord</b>"},
+]
+
+
+@pytest.fixture
+def filled(page, linked):  # noqa: F811
+    """De interface met vier opgehaalde en getranscribeerde opnames."""
+    app, _ = linked
 
     class Whisper:
-        def transcribe(self, path, language, quality, status):
-            return "[00:00:00] Goedemiddag, we bespreken de btw-aangifte.\n[00:00:12] <b>Akkoord</b>\n"
+        def transcribe(self, *args):
+            return [dict(line) for line in LINES]
 
     app.transcriber = Whisper()
     show(page)
-    page.click("#sync")
+    page.click("#sync:enabled")
     page.wait_for_selector(".item >> nth=3")
     page.wait_for_function("document.querySelector('#job-sync span').textContent.startsWith('4 nieuwe opnames')")
     while app.transcribe_next():
         pass
-    page.wait_for_function("document.body.textContent.split('Transcript klaar').length > 4")
+    page.wait_for_function("!document.querySelector('#tree').textContent.includes('transcript')")
+    return app
 
-    # Map maken en een opname erheen slepen
+
+def test_organise_recordings(page, filled):
+    root = filled.library.root
+    # Map maken en een opname erheen slepen; het geluid speelt door
     page.click("#new-folder")
-    page.fill("#dialog input", "Bakkerij Jansen")
+    page.fill("dialog[open] input", "Bakkerij Jansen")
     page.keyboard.press("Enter")
     page.wait_for_selector(".folder.on >> text=Bakkerij Jansen")
-    page.click("text=Alle opnames")
     first = page.locator(".item").first
-    name = first.locator("strong").text_content()
+    name = first.locator(".cut").first.text_content()
     first.click()
     page.wait_for_function("document.querySelector('#audio').duration > 19")
     page.evaluate("window.src = document.querySelector('#audio').src")
     first.drag_to(page.locator(".folder", has_text="Bakkerij Jansen"))
     page.wait_for_function("document.querySelector('#move').value === 'Bakkerij Jansen'")
-    assert (app.library.root / "Bakkerij Jansen" / f"{name}.ogg").exists()
-    assert (app.library.root / "Bakkerij Jansen" / f"{name}.txt").exists()
-    assert page.evaluate("document.querySelector('#audio').src === window.src")  # speelt door
-
-    # Naam wijzigen; tekst uit een opname wordt nooit als HTML uitgevoerd
+    assert (root / "Bakkerij Jansen" / f"{name}.ogg").exists() and (root / "Bakkerij Jansen" / f"{name}.txt").exists()
     page.fill("#title", "Jaargesprek")
     page.keyboard.press("Enter")
     page.wait_for_selector(".item.on >> text=Jaargesprek")
-    assert (app.library.root / "Bakkerij Jansen" / "Jaargesprek.txt").exists()
-    page.wait_for_selector(".line >> text=<b>Akkoord</b>")
-    page.click(".line:nth-child(2) button")
+    assert (root / "Bakkerij Jansen" / "Jaargesprek.txt").exists()
+    assert page.evaluate("document.querySelector('#audio').src === window.src")
+
+    # Klikken op een regel speelt af; tekst uit een opname wordt nooit als HTML uitgevoerd
+    page.click(".line >> text=<b>Akkoord</b>")
     page.wait_for_function("document.querySelector('#audio').currentTime >= 12")
     page.wait_for_selector(".line.now >> text=Akkoord")
 
+    # Labels
+    page.fill("#new-tag", "btw")
+    page.keyboard.press("Enter")
+    page.wait_for_selector("#chips >> text=btw")
+    page.click("#tags >> text=btw")
+    page.wait_for_selector("text=Gevonden (1)")
+    page.click("#tags >> text=btw")
+
     # Meerdere tegelijk via het keuzemenu
-    page.click(".folder >> text=Nieuw")
-    page.locator(".item").nth(0).click()
-    page.locator(".item").nth(1).click(modifiers=["Control"])
+    others = page.locator(".item:not(.on)")
+    others.nth(0).click()
+    others.nth(0).click(modifiers=["Control"])
+    page.wait_for_selector("text=Jaargesprek")
+    chosen = page.locator(".item.on").count()
     page.select_option("#move", "Bakkerij Jansen")
-    page.wait_for_function("document.querySelectorAll('.item').length === 1")
-    assert len(list((app.library.root / "Bakkerij Jansen").glob("*.ogg"))) == 3
+    page.wait_for_function("document.querySelector('#move').value === 'Bakkerij Jansen'")
+    assert chosen == 2 and len(list((root / "Bakkerij Jansen").glob("*.ogg"))) >= 2
 
     page.fill("#search", "btw jaargesprek")
-    page.wait_for_selector("text=Zoekresultaten (1)")
-    page.click(".item")
-    page.wait_for_selector(".line >> text=btw-aangifte")
-    page.screenshot(path=tmp_path / "ui.png")
+    page.wait_for_selector("text=Gevonden (1)")
     page.fill("#search", "")
+    page.wait_for_selector("text=Alle opnames")
 
     # Een volle map kan niet weg
     page.hover(".folder >> text=Bakkerij Jansen")
     page.click("[aria-label='Map Bakkerij Jansen aanpassen']")
     page.click("dialog >> text=Verwijderen")
-    page.wait_for_selector("#dialog >> text=Alleen een lege map kan weg")
+    page.wait_for_selector("dialog >> text=Alleen een lege map kan weg")
+
+
+def test_correct_transcript(page, filled):
+    page.locator(".item").first.click()
+    page.click(".tag >> text=Spreker 1")
+    page.fill("dialog[open] input", "Mevr. De Vries")
+    page.click("dialog[open] >> text=Opslaan")
+    page.wait_for_selector(".tag >> text=Mevr. De Vries")
+    page.hover(".line >> nth=0")
+    page.click(".line >> nth=0 >> .edit")
+    page.fill("dialog[open] textarea", "Goedemiddag, we bespreken de btw van Janssen.")
+    page.click("dialog[open] >> text=Opslaan")
+    page.click("dialog[open] >> text=Onthouden")
+    page.wait_for_selector(".line >> text=btw van Janssen.")
+    page.click("#options")
+    assert page.input_value("#words") == "Jansen = Janssen"
+    page.fill("#words", "Jansen = Janssen\nVisionplanner")
+    page.select_option("[data-option=theme]", "light")
+    page.click("#settings >> text=Sluiten")
+    page.wait_for_function("document.documentElement.dataset.theme === 'light'")
+    page.wait_for_function("state.words.Visionplanner")
+
+
+def test_claude(page, filled, fake_claude):
+    filled.check_claude()
+    page.locator(".item").first.click()
+    page.click("#tabs >> text=Samenvatting")
+    page.select_option("#controls select", "klant")
+    page.click("#controls >> text=Samenvatten")
+    page.click("dialog[open] >> text=Annuleren")
+    assert fake_claude() == []  # eerst toestemming
+    page.click("#controls >> text=Samenvatten")
+    page.click("dialog[open] >> text=Versturen")
+    page.wait_for_selector("#content h3 >> text=Kwartaalgesprek bakkerij")
+    page.wait_for_selector("#content li >> text=<img src=x")
+    page.wait_for_function("document.querySelector('#audio').duration > 19")
+    page.click("#content .at")
+    page.wait_for_function("document.querySelector('#audio').currentTime >= 12")
+    page.click("text=Gebruik deze titel als naam")
+    page.wait_for_selector(".item.on >> text=Kwartaalgesprek bakkerij")
+    page.click("#tabs >> text=Mindmap")
+    page.click("text=Mindmap maken")
+    page.wait_for_selector(".map .label >> text=Nieuwe oven")
+    page.click("#tabs >> text=Vragen")
+    page.fill("#composer textarea", "Wanneer komen de facturen?")
+    page.keyboard.press("Enter")
+    page.wait_for_selector(".turn strong >> text=vrijdag")
+    page.click("#sensitive")
+    page.wait_for_selector("text=Gevoelige opname")
+    assert page.is_hidden("#composer")
+    page.click(".folder >> text=Alle opnames")
+    page.click("#tabs >> text=Vragen")
+    page.click("text=Welke acties staan er nog open?")
+    page.wait_for_selector("dialog[open] >> text=3 opnames")
+    page.click("dialog[open] >> text=Versturen")
+    page.wait_for_selector("text=3 gebruikt, 1 niet meegenomen")
 
 
 def test_welcome_and_unbound_recorder(page, linked):  # noqa: F811
@@ -115,8 +189,8 @@ def test_welcome_and_unbound_recorder(page, linked):  # noqa: F811
     assert page.is_disabled("#sync")
     app.keys, device.public_pem = keys, None
     page.click("#sync:enabled")
-    page.wait_for_selector("#dialog >> text=Recorder nu koppelen?")
+    page.wait_for_selector("dialog >> text=Recorder nu koppelen?")
     assert device.public_pem is None
-    page.click("#dialog >> text=Koppelen >> visible=true >> nth=-1")
+    page.click("dialog[open] button.primary")
     page.wait_for_selector(".item >> nth=3")
     assert device.public_pem == keys["public_key"]

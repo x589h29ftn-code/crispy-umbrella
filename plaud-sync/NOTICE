@@ -10,4 +10,14 @@ De kennis over het Bluetooth-protocol, de versleuteling en het ophalen van de sl
 - Shawn-TKD/plaud-direct-pc-research (Apache-2.0): ervaring met de Note Pro onder Windows
   https://github.com/Shawn-TKD/plaud-direct-pc-research
 
+Meegeleverd in de installer, voor het herkennen van sprekers:
+
+- sherpa-onnx (Apache-2.0), https://github.com/k2-fsa/sherpa-onnx
+- pyannote segmentation 3.0 (MIT), Copyright CNRS, https://huggingface.co/pyannote/segmentation-3.0
+- NeMo TitaNet small (CC-BY-4.0), NVIDIA, omgezet naar ONNX door het sherpa-onnx-project,
+  https://catalog.ngc.nvidia.com/orgs/nvidia/teams/nemo/models/titanet_small
+
+Claude en Claude Code zijn van Anthropic. Ze zitten niet in dit programma; de gebruiker installeert
+Claude Code zelf. Er is geen band met Anthropic.
+
 De code in deze map is zelf geschreven op basis van die beschrijvingen.

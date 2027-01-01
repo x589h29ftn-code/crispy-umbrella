@@ -1,201 +1,193 @@
-<!DOCTYPE html>
-<html lang="nl">
+<!doctype html>
+<html lang="nl" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'unsafe-eval'; media-src blob:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'unsafe-eval'; media-src blob:; img-src data:">
 <title>Plaud Sync</title>
 <style>
-:root {
-  --bg: #eef0f4; --panel: #fff; --panel-2: #f1f2f5; --hover: #e4e6ea; --border: #dde0e5;
-  --text: #1c1d20; --dim: #62666d; --accent: #2f6fe0; --accent-hover: #2660c9; --on-accent: #fff;
-  --tint: #e6eefc; --danger: #c42f27; --warn-bg: #fff4d6; --warn: #6b4e00;
-  color-scheme: light;
-}
-@media (prefers-color-scheme: dark) { :root {
-  --bg: #141416; --panel: #1c1c1f; --panel-2: #232327; --hover: #2b2b30; --border: #313136;
-  --text: #f2f2f3; --dim: #a3a3aa; --accent: #2f6fe0; --accent-hover: #3f7be0; --on-accent: #fff;
-  --tint: #22304d; --danger: #ff7a72; --warn-bg: #3a3014; --warn: #ffe09a;
-  color-scheme: dark;
-} }
-* { box-sizing: border-box; }
+:root { color-scheme: light dark;
+  --bg: light-dark(#fff, #262524); --side: light-dark(#f1f0ef, #302d2b); --bar: light-dark(#f7f6f5, #2e2c2a); --card: light-dark(#f4f3f2, #3a3836);
+  --field: light-dark(#fff, #3c3936); --line: light-dark(#dddad7, #45413e); --text: light-dark(#1e1d1c, #f1efed); --dim: light-dark(#67625e, #aba49e);
+  --accent: light-dark(#1f66d6, #2f74e0); --soft: light-dark(#dfe9fb, #2b3d5e); --link: light-dark(#1f5fc8, #8db6ff); --bad: light-dark(#b3261e, #ff8f85); }
+[data-theme=dark] { color-scheme: dark; } [data-theme=light] { color-scheme: light; }
+* { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
-html, body { height: 100%; margin: 0; }
-body { display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
-button, input, select { font: inherit; color: inherit; }
-button { border: 1px solid var(--border); background: var(--panel); border-radius: 6px; padding: 6px 12px; cursor: pointer; white-space: nowrap; }
-button:hover { background: var(--hover); }
-button:disabled { opacity: .55; cursor: default; }
-button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
-button.primary:hover:not(:disabled) { background: var(--accent-hover); }
-button.plain { border-color: transparent; background: none; }
-button.plain:hover { background: var(--hover); }
-button.danger { color: var(--danger); }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-input, select { border: 1px solid var(--border); background: var(--panel); border-radius: 6px; padding: 6px 10px; }
-h1, h2, p { margin: 0; }
+body { height: 100vh; display: grid; grid-template-columns: 276px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; background: var(--bg); color: var(--text); font: 14px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; border: 1px solid var(--line); background: var(--field); border-radius: 7px; padding: 5px 12px; white-space: nowrap; }
+button:hover:not(:disabled) { border-color: var(--dim); } button:disabled { opacity: .5; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+button.plain, button.symbol { border-color: transparent; background: none; } button.danger { color: var(--bad); }
+button.symbol { padding: 6px 8px; line-height: 0; border-radius: 8px; } button.symbol:hover:not(:disabled) { background: var(--card); border-color: transparent; }
+input, select, textarea { border: 1px solid var(--line); background: var(--field); border-radius: 7px; padding: 5px 9px; min-width: 0; }
+:focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
+h1 { font-size: 15px; } h2 { font-size: 17px; } .dim { color: var(--dim); } .small { font-size: 12px; }
+.icon { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.grow { flex: 1; min-width: 0; } .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-header { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--panel); border-bottom: 1px solid var(--border); }
-header h1 { font-size: 16px; }
-#search { flex: 1; max-width: 380px; }
-.space { flex: 1; }
-.dim { color: var(--dim); }
-.notice { display: flex; align-items: center; gap: 12px; padding: 8px 16px; background: var(--warn-bg); color: var(--warn); }
-.notice span { flex: 1; }
+aside { grid-row: 1 / 3; background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+aside .brand { display: flex; align-items: center; gap: 8px; padding: 13px 14px 10px; } aside .brand h1 { flex: 1; }
+#sync { margin: 0 12px 10px; padding: 7px; }
+.heading { display: flex; align-items: center; padding: 2px 8px 2px 14px; font-size: 12px; font-weight: 600; color: var(--dim); } .heading span { flex: 1; }
+#tree { flex: 1; overflow: auto; padding: 2px 8px 12px; }
+.folder { display: flex; align-items: center; border-radius: 7px; } .folder > .open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; border: 0; background: none; padding: 5px 4px; text-align: left; }
+.folder .twist { border: 0; background: none; padding: 4px 2px; line-height: 0; color: var(--dim); } .twist .icon { width: 13px; height: 13px; transition: transform .12s; } .twist.down .icon { transform: rotate(90deg); } .twist.none { visibility: hidden; }
+.folder .more { border: 0; background: none; padding: 2px 8px; opacity: 0; } .folder:hover .more, .more:focus-visible { opacity: 1; }
+.folder:hover { background: var(--card); } .folder.on { background: var(--soft); } .folder.drop { outline: 2px dashed var(--link); }
+.item { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: none; text-align: left; padding: 4px 8px; border-radius: 7px; }
+.item:hover { background: var(--card); } .item .grow { display: grid; line-height: 1.3; } .item small { font-size: 11.5px; color: var(--dim); } .item .icon { color: var(--dim); width: 15px; height: 15px; }
+.item.on { background: var(--accent); color: #fff; } .item.on small, .item.on .icon { color: #e3ecff; }
+#tags { border: 1px solid var(--line); background: var(--card); border-radius: 10px; margin: 0 10px 10px; padding: 9px 10px; max-height: 150px; overflow: auto; } #tags .row { gap: 6px; margin-top: 6px; }
+.tag { border: 0; border-radius: 99px; padding: 1px 10px; font-size: 12px; font-weight: 600; color: #fff; background: hsl(var(--hue) 42% 38%); display: inline-flex; align-items: center; gap: 4px; }
+.tag.off { opacity: .55; } button.tag:hover { opacity: 1; } .tag button { border: 0; background: none; padding: 0 0 0 2px; color: inherit; line-height: 1; }
 
-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 230px minmax(270px, 340px) 1fr; }
-main > section { min-width: 0; min-height: 0; display: flex; flex-direction: column; border-right: 1px solid var(--border); }
-main > section:last-child { border: 0; background: var(--panel); }
-.head { display: flex; align-items: center; gap: 8px; padding: 12px 12px 8px 16px; }
-.head h2 { flex: 1; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.scroll { flex: 1; overflow-y: auto; padding: 0 8px 12px; }
+#bar { display: flex; align-items: center; gap: 4px; padding: 9px 14px; background: var(--bar); border-bottom: 1px solid var(--line); } #bar i { width: 1px; height: 18px; background: var(--line); margin: 0 5px; }
+#bar strong { margin-right: 10px; } #search { width: 230px; margin-left: 8px; border-radius: 99px; padding-left: 14px; }
+main { min-height: 0; display: flex; flex-direction: column; }
+.notice { display: flex; gap: 12px; align-items: center; padding: 8px 18px; background: light-dark(#fff3d6, #4a3b17); } .notice span { flex: 1; }
+.top { padding: 14px 20px 12px; border-bottom: 1px solid var(--line); display: grid; gap: 5px; }
+#title { font-size: 18px; font-weight: 650; border-color: transparent; background: none; margin-left: -9px; flex: 1; text-overflow: ellipsis; } #title:hover:not(:read-only), #title:focus { border-color: var(--line); background: var(--field); }
+#move { border-color: transparent; background: var(--card); padding: 2px 6px; max-width: 320px; } #new-tag { width: 92px; padding: 1px 9px; border-radius: 99px; font-size: 12px; }
+#sensitive { padding: 2px 10px; display: inline-flex; gap: 6px; align-items: center; } #sensitive[aria-pressed=true] { background: light-dark(#fbe3e0, #5a2a26); border-color: transparent; }
+.split { flex: 1; min-height: 0; display: grid; grid-template-columns: 158px minmax(0, 1fr); }
+nav { padding: 12px 10px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 3px; } nav button { display: flex; gap: 9px; align-items: center; border: 0; background: none; text-align: left; padding: 6px 10px; } nav button:hover { background: var(--card); } nav button[aria-current] { background: var(--soft); }
+.pane { min-height: 0; display: flex; flex-direction: column; } #controls { padding: 11px 20px; border-bottom: 1px solid var(--line); } #content { flex: 1; overflow: auto; padding: 16px 20px; }
+#player { border-top: 1px solid var(--line); padding: 8px 20px; } #player audio { width: 100%; height: 38px; display: block; }
 
-.folder { display: flex; align-items: center; border-radius: 6px; }
-.folder > button:first-child { flex: 1; min-width: 0; display: flex; gap: 8px; border: 0; background: none; text-align: left; padding-top: 7px; padding-bottom: 7px; }
-.folder .label { flex: 1; overflow: hidden; text-overflow: ellipsis; }
-.folder:hover { background: var(--hover); }
-.folder.on { background: var(--tint); font-weight: 600; }
-.folder.drop { outline: 2px dashed var(--accent); outline-offset: -2px; background: var(--tint); }
-.folder .more { border: 0; background: none; padding: 4px 0; width: 30px; opacity: 0; }
-.folder > button:only-child { padding-right: 42px; }
-.folder:hover .more, .folder .more:focus-visible, .folder.on .more { opacity: 1; }
-.icon { flex: none; width: 16px; height: 16px; margin-top: 2px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.line { display: grid; grid-template-columns: 66px minmax(0, 1fr); gap: 10px; margin-bottom: 10px; } .line time { color: var(--dim); font-size: 12px; padding-top: 9px; font-variant-numeric: tabular-nums; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 9px 13px; } .line .card { cursor: pointer; } .line .card:hover { border-color: var(--dim); } .line.now .card { border-color: var(--link); background: var(--soft); }
+.line .head { display: flex; align-items: center; min-height: 22px; margin-bottom: 2px; } .line .edit { margin-left: auto; opacity: 0; padding: 2px 5px; } .line:hover .edit, .line .edit:focus-visible { opacity: 1; } .line .edit .icon { width: 14px; height: 14px; }
+.text { user-select: text; overflow-wrap: anywhere; max-width: 78ch; } .text > * + * { margin-top: 9px; } .text h3 { font-size: 16px; } .text h4 { font-size: 14px; } .text ul, .text ol { padding-left: 21px; } .text li + li { margin-top: 3px; } .text li > ul, .text li > ol { margin-top: 3px; } .text blockquote { border-left: 3px solid var(--line); padding-left: 11px; color: var(--dim); }
+.at { border: 0; background: none; padding: 0 2px; color: var(--link); font-size: 12px; font-variant-numeric: tabular-nums; }
+.empty { max-width: 470px; margin: 7vh auto; text-align: center; display: grid; gap: 12px; justify-items: center; } .empty ol { text-align: left; color: var(--dim); padding-left: 22px; } .empty li + li { margin-top: 6px; }
+.turn { margin-bottom: 18px; display: grid; gap: 8px; } .turn .q { justify-self: end; background: var(--accent); color: #fff; border-radius: 12px 12px 3px 12px; padding: 7px 13px; max-width: 80%; user-select: text; white-space: pre-wrap; }
+#composer { display: flex; gap: 8px; padding: 10px 20px; border-top: 1px solid var(--line); } #composer textarea { flex: 1; resize: none; height: 38px; padding: 8px 11px; }
+.files button { display: flex; width: 100%; gap: 12px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; padding: 9px 4px; text-align: left; align-items: center; } .files button:hover { background: var(--card); }
 
-.item { display: block; width: 100%; text-align: left; white-space: normal; border: 1px solid transparent; background: none; padding: 9px 10px; border-radius: 8px; margin-bottom: 2px; }
-.item:hover { background: var(--hover); }
-.item.on { background: var(--tint); border-color: var(--accent); }
-.item strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.item small { display: flex; gap: 10px; color: var(--dim); font-size: 12px; }
-.item .where { margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map { display: inline-flex; align-items: center; padding: 10px; } .map .kids { display: grid; gap: 7px; margin-left: 20px; padding-left: 0; } .map .node { display: flex; align-items: center; position: relative; }
+.map .label { background: var(--card); border: 1px solid var(--line); border-left: 4px solid hsl(var(--hue, 215) 55% 52%); border-radius: 8px; padding: 5px 11px; max-width: 230px; user-select: text; } .map > .label { font-weight: 650; font-size: 15px; }
+.map .kids { position: relative; } .map .kids > .node::before { content: ""; position: absolute; left: -11px; width: 11px; border-top: 2px solid var(--line); } .map .kids > .node::after { content: ""; position: absolute; left: -11px; top: -4px; bottom: -4px; border-left: 2px solid var(--line); }
+.map .kids > .node:first-child::after { top: 50%; } .map .kids > .node:last-child::after { bottom: 50%; } .map .kids > .node:only-child::after { display: none; } .map .label + .kids::before { content: ""; position: absolute; left: -20px; top: 50%; width: 10px; border-top: 2px solid var(--line); }
 
-.empty { margin: auto; max-width: 400px; padding: 24px; text-align: center; }
-.empty h2 { font-size: 18px; margin-bottom: 8px; }
-.empty p { color: var(--dim); margin-bottom: 16px; }
-.empty ol { text-align: left; color: var(--dim); padding-left: 20px; margin: 0 0 20px; }
-.empty li { margin-bottom: 6px; }
-#detail { display: flex; flex-direction: column; min-height: 0; flex: 1; }
-#detail .top { padding: 14px 20px; border-bottom: 1px solid var(--border); display: grid; gap: 10px; }
-#title { font-size: 18px; font-weight: 600; border-color: transparent; background: none; padding: 4px 8px; margin-left: -9px; flex: 1; min-width: 0; text-overflow: ellipsis; }
-#title:hover { border-color: var(--border); }
-#title:focus { background: var(--panel); border-color: var(--accent); }
-.name { display: flex; gap: 8px; align-items: center; }
-.tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.tools select { max-width: 220px; }
-audio { width: 100%; height: 40px; }
-#transcript { flex: 1; overflow-y: auto; padding: 16px 20px 32px; }
-.line { display: grid; grid-template-columns: 68px 1fr; gap: 8px; padding: 4px 6px; border-radius: 6px; line-height: 1.55; user-select: text; max-width: 820px; }
-.line.now { background: var(--tint); }
-.line button { border: 0; background: none; padding: 0; color: var(--accent); text-align: left; font-variant-numeric: tabular-nums; font-size: 12.5px; align-self: start; line-height: 22px; }
-@media (prefers-color-scheme: dark) { .line button { color: #8fb4ff; } }
-
-footer { display: flex; align-items: center; gap: 20px; padding: 8px 16px; background: var(--panel); border-top: 1px solid var(--border); min-height: 38px; font-size: 13px; }
-.job { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.job span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-progress { width: 120px; height: 6px; accent-color: var(--accent); }
-.error { color: var(--danger); }
-
-dialog { border: 1px solid var(--border); border-radius: 12px; background: var(--panel); color: var(--text); padding: 20px; width: 420px; box-shadow: 0 12px 32px rgba(0,0,0,.3); }
-dialog::backdrop { background: rgba(0,0,0,.35); }
-dialog h2 { font-size: 16px; margin-bottom: 8px; }
-dialog p { color: var(--dim); margin-bottom: 14px; white-space: pre-line; overflow-wrap: anywhere; }
-dialog input { width: 100%; margin-bottom: 16px; }
-dialog .tools { justify-content: flex-end; }
-.field { display: grid; gap: 4px; margin-bottom: 14px; }
-.field select { width: 100%; }
+footer { grid-column: 1 / -1; display: flex; gap: 24px; padding: 6px 14px; border-top: 1px solid var(--line); background: var(--bar); font-size: 12.5px; min-height: 32px; align-items: center; } .job { display: flex; gap: 9px; align-items: center; min-width: 0; } .job progress { width: 110px; height: 5px; accent-color: var(--accent); } .error { color: var(--bad); }
+dialog { margin: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--text); padding: 20px; width: 470px; max-width: 92vw; max-height: 92vh; overflow: auto; } dialog::backdrop { background: #0009; } dialog p { margin: 8px 0 14px; color: var(--dim); white-space: pre-line; } dialog form { display: grid; gap: 12px; } dialog textarea { width: 100%; resize: vertical; } dialog .row { justify-content: flex-end; }
+#settings { width: 600px; } #settings .set { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 4px 14px; align-items: start; border-top: 1px solid var(--line); padding-top: 12px; } #settings .set > b { padding-top: 5px; } #settings .row { justify-content: flex-start; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
-<svg hidden><defs>
-  <symbol id="i-folder" viewBox="0 0 16 16"><path d="M1.75 12.5v-9h4l1.5 2h7v7z"/></symbol>
-  <symbol id="i-all" viewBox="0 0 16 16"><path d="M2 8v0M5 5v6M8 2.5v11M11 5v6M14 7.5v1" stroke-linecap="round"/></symbol>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.500 5H9l2 2.500h8.500A1.500 1.500 0 0 1 21 9v8.500a1.500 1.500 0 0 1-1.500 1.500h-15A1.500 1.500 0 0 1 3 17.500z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-wave" viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10v4"/></symbol>
+<symbol id="i-twist" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+<symbol id="i-text" viewBox="0 0 24 24"><path d="M4 6h16M4 10h16M4 14h16M4 18h10"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="M11 4l1.800 5.200L18 11l-5.200 1.800L11 18l-1.800-5.200L4 11l5.200-1.800zM18.500 15.500l.8 2.200 2.200.8-2.200.8-.8 2.200-.8-2.200-2.200-.8 2.200-.8z"/></symbol>
+<symbol id="i-map" viewBox="0 0 24 24"><path d="M3 9.500h6v5H3zM15 4h6v4.500h-6zM15 15.500h6V20h-6zM9 12h3m3-5.700h-3v11.400h3"/></symbol>
+<symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-again" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.500-3.500M4 4v4h4M4 13a8 8 0 0 0 14.500 3.500M20 20v-4h-4"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24"><path d="M9 9h11v11H9zM5 15H4V4h11v1"/></symbol>
+<symbol id="i-reveal" viewBox="0 0 24 24"><path d="M13 5h6v6M19 5l-8 8M11 6H5v13h13v-6"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><path d="M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3"/></symbol>
+<symbol id="i-pen" viewBox="0 0 24 24"><path d="M5 19l1-4L16.500 4.500l3 3L9 18z"/></symbol>
 </defs></svg>
 
-<header>
-  <h1>Plaud Sync</h1>
-  <input id="search" type="search" placeholder="Zoek in namen en transcripten" aria-label="Zoeken">
-  <div class="space"></div>
-  <span id="battery" class="dim"></span>
-  <button id="options" class="plain">Instellingen</button>
+<aside aria-label="Mappen en opnames">
+  <div class="brand"><h1>Plaud Sync</h1><span id="battery" class="dim small"></span></div>
   <button id="sync" class="primary">Synchroniseren</button>
-</header>
-<div id="cloud" class="notice" hidden><span>Je opnamemap lijkt in een cloudmap te staan. De opnames worden dan alsnog geüpload.</span><button id="cloud-fix">Andere map kiezen</button></div>
+  <div class="heading"><span id="tree-title">Mappen</span><button id="new-folder" class="symbol" title="Nieuwe map" aria-label="Nieuwe map"><svg class="icon"><use href="#i-plus"/></svg></button></div>
+  <div id="tree"></div>
+  <div id="tags" hidden><span class="small dim">Filter op label</span><div class="row"></div></div>
+</aside>
+
+<div id="bar">
+  <strong id="bar-title" class="cut"></strong><div class="grow"></div>
+  <button class="symbol one" id="summarize" title="Samenvatten met Claude" aria-label="Samenvatten met Claude"><svg class="icon"><use href="#i-star"/></svg></button>
+  <button class="symbol one" id="again" title="Opnieuw transcriberen" aria-label="Opnieuw transcriberen"><svg class="icon"><use href="#i-again"/></svg></button>
+  <i></i>
+  <button class="symbol one" id="copy" title="Tekst kopiëren" aria-label="Tekst kopiëren"><svg class="icon"><use href="#i-copy"/></svg></button>
+  <button class="symbol one" id="reveal" title="Toon in Verkenner" aria-label="Toon in Verkenner"><svg class="icon"><use href="#i-reveal"/></svg></button>
+  <button class="symbol any" id="trash" title="Verwijderen" aria-label="Verwijderen"><svg class="icon"><use href="#i-trash"/></svg></button>
+  <i></i>
+  <button class="symbol" id="options" title="Instellingen" aria-label="Instellingen"><svg class="icon"><use href="#i-gear"/></svg></button>
+  <input id="search" type="search" placeholder="Zoek in opnames" aria-label="Zoeken">
+</div>
 
 <main>
-  <section aria-label="Mappen">
-    <div class="head"><h2>Mappen</h2><button id="new-folder">+ Nieuwe map</button></div>
-    <div id="folders" class="scroll"></div>
-  </section>
-  <section aria-label="Opnames">
-    <div class="head"><h2 id="list-title"></h2></div>
-    <div id="list" class="scroll"></div>
-  </section>
-  <section aria-label="Opname">
-    <div id="welcome" class="empty" hidden>
-      <h2>Koppel je Note Pro</h2>
-      <p>Dit hoeft maar één keer. Daarna werkt alles zonder Plaud.</p>
-      <ol>
-        <li>Zorg dat de recorder al eens met de Plaud-app is gekoppeld.</li>
-        <li>Sluit de Plaud-app op je telefoon en zet Bluetooth op deze pc aan.</li>
-        <li>Log in bij Plaud. Alleen de sleutel van je recorder wordt opgehaald, geen opnames verstuurd.</li>
-      </ol>
-      <button id="link" class="primary">Inloggen en koppelen</button>
-      <p style="margin-top:12px"><button id="link-code" class="plain">Lukt inloggen niet?</button></p>
+  <div id="cloud" class="notice" hidden><span>Je opnamemap lijkt in een cloudmap te staan. De opnames worden dan alsnog geüpload.</span><button id="cloud-fix">Andere map kiezen</button></div>
+  <div id="welcome" class="empty" hidden>
+    <h2>Koppel je Note Pro</h2>
+    <span class="dim">Dit hoeft maar één keer. Daarna haalt dit programma je opnames op zonder Plaud.</span>
+    <ol>
+      <li>Zorg dat de recorder al eens met de Plaud-app is gekoppeld.</li>
+      <li>Sluit de Plaud-app op je telefoon en zet Bluetooth op deze pc aan.</li>
+      <li>Log in bij Plaud. Alleen de sleutel van je recorder wordt opgehaald; er worden geen opnames verstuurd.</li>
+    </ol>
+    <button id="link" class="primary">Inloggen en koppelen</button>
+    <button id="link-code" class="plain dim">Lukt inloggen niet?</button>
+  </div>
+  <div id="view" style="display:contents">
+    <div class="top">
+      <div class="row"><input id="title" aria-label="Naam" spellcheck="false"></div>
+      <div class="row small dim"><span id="facts"></span><select id="move" aria-label="Map"></select></div>
+      <div class="row" id="labels"><span class="row" id="chips" style="gap:6px"></span><input id="new-tag" placeholder="+ label" aria-label="Label toevoegen" list="known-tags"><datalist id="known-tags"></datalist>
+        <button id="sensitive" class="small" title="Een gevoelige opname gaat nooit naar Claude"><svg class="icon" style="width:13px;height:13px"><use href="#i-lock"/></svg><span></span></button></div>
     </div>
-    <div id="nothing" class="empty"><p id="nothing-text"></p></div>
-    <div id="detail" hidden>
-      <div class="top">
-        <div class="name"><input id="title" aria-label="Naam van de opname" spellcheck="false"><button id="trash" class="plain danger">Verwijderen</button></div>
-        <div class="tools">
-          <label class="dim" for="move">Map</label><select id="move"></select>
-          <button id="copy">Tekst kopiëren</button>
-          <button id="reveal">Toon in Verkenner</button>
-        </div>
-        <audio id="audio" controls></audio>
+    <div class="split">
+      <nav id="tabs" aria-label="Onderdelen"></nav>
+      <div class="pane">
+        <div id="controls" class="row" hidden></div>
+        <div id="content"></div>
+        <form id="composer" hidden><textarea aria-label="Je vraag" placeholder="Stel een vraag…"></textarea><button class="primary">Vraag</button></form>
+        <div id="player"><audio id="audio" controls controlslist="nodownload noplaybackrate"></audio></div>
       </div>
-      <div id="transcript"></div>
     </div>
-  </section>
+  </div>
 </main>
 
 <footer>
-  <div class="job" id="job-sync"><span></span><progress hidden></progress></div>
-  <div class="job" id="job-text"><span></span><progress hidden></progress></div>
+  <div class="job" id="job-sync"><span class="cut"></span><progress hidden></progress></div>
+  <div class="job" id="job-text"><span class="cut"></span><progress hidden></progress></div>
+  <div class="job" id="job-ai"><span class="cut"></span><progress hidden></progress><button id="stop" class="plain small" hidden>Stop</button></div>
 </footer>
-
-<dialog id="dialog"><form method="dialog">
-  <h2></h2><p></p><input autocomplete="off" spellcheck="false">
-  <div class="tools"><button type="button" class="plain" value="cancel">Annuleren</button><button class="primary" value="ok"></button></div>
-</form></dialog>
 
 <dialog id="settings"><form method="dialog">
   <h2>Instellingen</h2>
-  <label class="field">Taal van de gesprekken
-    <select data-option="language"><option value="nl">Nederlands</option><option value="en">Engels</option><option value="de">Duits</option><option value="fr">Frans</option><option value="auto">Automatisch herkennen</option></select></label>
-  <label class="field">Transcriberen
-    <select data-option="quality"><option value="best">Beste kwaliteit (langzamer)</option><option value="fast">Sneller, minder nauwkeurig</option></select></label>
-  <div class="field">Opnames staan in<span id="root" class="dim" style="overflow-wrap:anywhere"></span></div>
-  <div class="tools" style="justify-content:flex-start;margin-bottom:16px">
-    <button type="button" id="choose-root">Andere map kiezen</button><button type="button" id="unlink" class="plain danger">Recorder ontkoppelen</button></div>
-  <div class="tools"><button class="primary">Sluiten</button></div>
+  <div class="set"><b>Claude</b><div><div id="claude-state"></div><div class="row" id="claude-buttons" style="margin-top:8px"></div></div></div>
+  <div class="set"><b>Woordenlijst</b><div><textarea id="words" rows="4" spellcheck="false" placeholder="Visplanner = Visionplanner&#10;Bakkerij Janssen"></textarea><span class="dim small">Eén per regel. Gebruik “fout = goed” om te verbeteren, of zet er alleen een naam neer die goed herkend moet worden. Geldt voor nieuwe transcripten.</span></div></div>
+  <div class="set"><b>Transcriberen</b><div class="row">
+    <select data-option="language" aria-label="Taal"><option value="nl">Nederlands</option><option value="en">Engels</option><option value="de">Duits</option><option value="fr">Frans</option><option value="auto">Taal herkennen</option></select>
+    <select data-option="quality" aria-label="Kwaliteit"><option value="best">Beste kwaliteit (langzamer)</option><option value="fast">Sneller, minder nauwkeurig</option></select></div></div>
+  <div class="set"><b>Uiterlijk</b><div><select data-option="theme" aria-label="Uiterlijk"><option value="dark">Donker</option><option value="light">Licht</option><option value="system">Zoals Windows</option></select></div></div>
+  <div class="set"><b>Opnames staan in</b><div><span id="root" style="overflow-wrap:anywhere"></span><div class="row" style="margin-top:8px"><button type="button" id="choose-root">Andere map kiezen</button></div></div></div>
+  <div class="set"><b>Recorder</b><div class="row"><button type="button" id="unlink" class="danger">Ontkoppelen</button><span id="no-recorder" class="dim">Nog niet gekoppeld</span></div></div>
+  <div class="row" style="justify-content:flex-end"><button class="primary">Sluiten</button></div>
 </form></dialog>
 
 <script>
 const $ = id => document.getElementById(id);
-const ALL = null;
-let state = null, seen = '', folder = ALL, selected = [], shown = null, hits = null, askedKey = false, paused = false;
+const ALL = '';
+let state = null, seen = '', folder = ALL, selected = [], tab = 'transcript', detail = null, hits = null, filter = new Set();
+let open = new Set(['Nieuw']), revealed = null, paused = false, askedKey = false, sound = null, drawn = '', drafts = {}, style = 'auto', own = '';
 
+// --- hulpjes -------------------------------------------------------------------------------
 async function call(action, ...args) {
   const reply = await window.pywebview.api.call(action, args);
   if (reply.error) throw new Error(reply.error);
   return reply.value;
 }
-// Voert een actie uit, ververst het scherm en toont een eventuele fout.
-async function run(action, ...args) {
+const oops = e => ask({title: 'Dat lukte niet', text: e.message, ok: 'Oké', only: true});
+async function run(action, ...args) {  // voert uit, ververst het scherm en toont een eventuele fout
   try { const value = await call(action, ...args); await refresh(); return value; }
-  catch (e) { await refresh().catch(() => {}); await ask({title: 'Dat lukte niet', text: e.message, ok: 'Oké', only: true}); }
+  catch (e) { await refresh().catch(() => {}); await oops(e); }
 }
 function el(tag, props = {}, ...children) {
-  const node = Object.assign(document.createElement(tag), props);
-  node.append(...children.filter(c => c != null));
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) key.startsWith('aria-') || key === 'style' ? node.setAttribute(key, value) : node[key] = value;
+  node.append(...children.flat().filter(c => c != null && c !== false));
   return node;
 }
 function icon(name) {
@@ -203,22 +195,27 @@ function icon(name) {
   svg.setAttribute('class', 'icon'); svg.setAttribute('aria-hidden', 'true'); use.setAttribute('href', '#i-' + name); svg.append(use);
   return svg;
 }
-function ask({title, text = '', value, ok, danger, only}) {
-  const d = $('dialog'), input = d.querySelector('input'), [cancel, confirm] = d.querySelectorAll('button');
-  d.querySelector('h2').textContent = title; d.querySelector('p').textContent = text;
-  input.hidden = value === undefined; input.value = value ?? '';
-  confirm.textContent = ok; confirm.className = danger ? 'danger' : 'primary'; cancel.hidden = !!only;
-  return new Promise(done => {
-    cancel.onclick = () => d.close('');
-    d.onclose = () => done(d.returnValue === 'ok' ? (input.hidden ? true : input.value.trim()) : null);
-    if (d.open) d.close();
-    d.returnValue = ''; d.showModal();
-    if (input.hidden) confirm.focus(); else input.select();
-  });
+function dialog(title, text, body, ok, {danger, only} = {}) {
+  const d = el('dialog', {}, el('form', {method: 'dialog'}, el('div', {}, el('h2', {textContent: title}), text && el('p', {textContent: text})), body,
+    el('div', {className: 'row'}, !only && el('button', {type: 'button', className: 'plain', textContent: 'Annuleren', onclick: () => d.close('')}), el('button', {className: danger ? 'danger' : 'primary', value: 'ok', textContent: ok}))));
+  document.body.append(d); d.showModal();
+  return new Promise(done => d.onclose = () => { d.remove(); done(d.returnValue === 'ok'); });
+}
+async function ask({title, text, value, ok, danger, only}) {
+  const input = value === undefined ? null : el('input', {value, autocomplete: 'off', spellcheck: false, 'aria-label': title});
+  const answer = dialog(title, text, input, ok, {danger, only});
+  input?.select();
+  return await answer ? (input ? input.value.trim() : true) : null;
 }
 const clock = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return h ? `${h} u ${m} min` : m ? `${m} min` : `${s} sec`; };
-const date = t => new Date(t * 1000).toLocaleString('nl-NL', {day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'});
+const date = (t, long) => new Date(t * 1000).toLocaleString('nl-NL', {day: 'numeric', month: long ? 'long' : 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'});
+const hue = text => [...text].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 7);
+const pretty = path => path.replaceAll('/', ' › ');
+const within = (r, path) => path === ALL || r.folder === path || r.folder.startsWith(path + '/');
+const current = () => selected.length === 1 ? state.recordings.find(r => r.id === selected[0]) : null;
+function chip(name, ...extra) { const node = el('span', {className: 'tag', textContent: name}, ...extra); node.style.setProperty('--hue', hue(name)); return node; }
 
+// --- toestand ------------------------------------------------------------------------------
 async function refresh() {
   const next = await call('state'), text = JSON.stringify(next);
   if (text === seen) return;
@@ -228,169 +225,334 @@ function render() {
   if (folder !== ALL && !state.folders.includes(folder)) folder = ALL;
   const ids = new Set(state.recordings.map(r => r.id));
   selected = selected.filter(id => ids.has(id));
-  renderFolders(); renderList(); renderDetail(); renderJobs();
+  document.documentElement.dataset.theme = state.theme;
+  renderTree(); renderTags(); renderMain(); renderJobs(); renderSettings();
   $('cloud').hidden = !state.cloud;
-  $('root').textContent = state.root;
   $('battery').textContent = state.battery == null ? '' : `Recorder ${state.battery}%`;
-  for (const s of document.querySelectorAll('[data-option]')) s.value = state[s.dataset.option];
-  $('unlink').hidden = !state.linked;
   if (state.sync.needs_key && !askedKey) { askedKey = true; confirmKey(); }
 }
 
-function renderFolders() {
-  const focus = document.activeElement?.dataset?.key;
-  const row = (path, label, depth, symbol) => {
-    const inside = state.recordings.filter(r => path === ALL || r.folder === path || r.folder.startsWith(path + '/')).length;
-    const open = el('button', {onclick: () => { folder = path; selected = []; render(); }},
-      icon(symbol), el('span', {className: 'label', textContent: label}), el('span', {className: 'dim', textContent: inside || ''}));
-    open.style.paddingLeft = 8 + depth * 16 + 'px';
-    open.dataset.key = 'f:' + path;
-    if (folder === path) open.setAttribute('aria-current', 'true');
-    const node = el('div', {className: 'folder' + (folder === path ? ' on' : ''), title: path ?? ''}, open);
-    if (path !== ALL) {
-      if (path !== 'Nieuw') {
-        const more = el('button', {className: 'more', textContent: '⋯', onclick: () => editFolder(path)});
-        more.setAttribute('aria-label', `Map ${label} aanpassen`); node.append(more);
-      }
-      node.ondragover = e => { e.preventDefault(); node.classList.add('drop'); };
-      node.ondragleave = e => { if (!node.contains(e.relatedTarget)) node.classList.remove('drop'); };
-      node.ondrop = e => { e.preventDefault(); node.classList.remove('drop'); moveTo(path); };
-    }
-    return node;
-  };
-  $('folders').replaceChildren(row(ALL, 'Alle opnames', 0, 'all'),
-    ...state.folders.map(f => row(f, f.split('/').pop(), f.split('/').length - 1, 'folder')));
-  if (focus) document.querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus();
-}
-function visible() {
-  if (hits) return state.recordings.filter(r => hits.has(r.id));
-  return state.recordings.filter(r => folder === ALL || r.folder === folder || r.folder.startsWith(folder + '/'));
-}
+// --- mappenboom ----------------------------------------------------------------------------
 function status(r) {
-  if (r.transcribed) return 'Transcript klaar';
+  if (r.transcribed) return null;
   if (state.text.id === r.id) return state.text.progress ? `Transcriberen ${Math.round(state.text.progress * 100)}%` : 'Transcriberen…';
   return state.failed.includes(r.id) ? 'Transcriberen mislukt' : 'Wacht op transcript';
 }
-function renderList() {
-  const items = visible(), focus = document.activeElement?.dataset?.key;
-  $('list-title').textContent = hits ? `Zoekresultaten (${items.length})` : folder === ALL ? 'Alle opnames' : folder.replaceAll('/', ' › ');
-  $('list').replaceChildren(...items.map(r => {
-    const node = el('button', {className: 'item' + (selected.includes(r.id) ? ' on' : ''), draggable: true, title: 'Sleep naar een map. Houd Ctrl ingedrukt om er meer te kiezen.'},
-      el('strong', {textContent: r.name}),
-      el('small', {}, el('span', {textContent: date(r.time)}), r.duration == null ? null : el('span', {textContent: clock(r.duration)})),
-      el('small', {}, el('span', {textContent: status(r)}), folder === r.folder && !hits ? null : el('span', {className: 'where', textContent: r.folder.replaceAll('/', ' › ')})));
-    node.dataset.key = 'r:' + r.id;
-    node.setAttribute('aria-pressed', selected.includes(r.id));
-    node.onclick = e => {
-      selected = !e.ctrlKey ? [r.id] : selected.includes(r.id) ? selected.filter(id => id !== r.id) : [...selected, r.id];
-      render();
-    };
-    node.ondragstart = e => { if (!selected.includes(r.id)) selected = [r.id]; e.dataTransfer.setData('text/plain', r.name); e.dataTransfer.effectAllowed = 'move'; };
-    return node;
-  }));
-  if (!items.length) $('list').append(el('p', {className: 'dim', style: 'padding:8px', textContent: hits ? 'Niets gevonden.' : 'Nog geen opnames in deze map.'}));
+function item(r, depth) {
+  const on = selected.includes(r.id);
+  const node = el('button', {className: 'item' + (on ? ' on' : ''), draggable: true, title: `${r.name}\nSleep naar een map. Houd Ctrl ingedrukt om er meer te kiezen.`, 'aria-pressed': on},
+    icon('wave'), el('span', {className: 'grow'}, el('span', {className: 'cut', textContent: r.name}), el('small', {className: 'cut', textContent: status(r) ?? `${date(r.time)}${r.duration == null ? '' : ' · ' + clock(r.duration)}`})),
+    r.sensitive && icon('lock'), r.summarized && icon('star'));
+  node.style.paddingLeft = 24 + depth * 14 + 'px';
+  node.dataset.key = 'r:' + r.id;
+  node.onclick = e => { selected = !e.ctrlKey ? [r.id] : on ? selected.filter(id => id !== r.id) : [...selected, r.id]; render(); };
+  node.ondragstart = e => { if (!selected.includes(r.id)) selected = [r.id]; e.dataTransfer.setData('text/plain', r.name); e.dataTransfer.effectAllowed = 'move'; };
+  return node;
+}
+function branch(path, depth, recordings, all) {
+  const label = path.split('/').pop(), down = all || open.has(path), chosen = !selected.length && folder === path;
+  const inside = recordings.filter(r => within(r, path)), children = state.folders.filter(f => f.startsWith(path + '/') && !f.slice(path.length + 1).includes('/'));
+  if (all && !inside.length) return [];
+  const symbol = icon('folder'); symbol.style.color = path === 'Nieuw' ? '#e35ad8' : `hsl(${hue(path.split('/')[0])} 70% 60%)`;
+  const twist = el('button', {className: 'twist' + (down ? ' down' : '') + (inside.length || children.length ? '' : ' none'), 'aria-label': `${label} ${down ? 'inklappen' : 'uitklappen'}`, 'aria-expanded': down, onclick: () => { down ? open.delete(path) : open.add(path); renderTree(); }}, icon('twist'));
+  const main = el('button', {className: 'open', onclick: () => { folder = path; selected = []; open.add(path); if (tab !== 'ask') tab = 'files'; render(); }}, symbol, el('span', {className: 'grow cut', textContent: label}), el('span', {className: 'dim small', textContent: inside.length || ''}));
+  main.dataset.key = 'f:' + path;
+  const node = el('div', {className: 'folder' + (chosen ? ' on' : ''), title: pretty(path)}, twist, main);
+  node.style.paddingLeft = depth * 14 + 'px';
+  const more = el('button', {className: 'more', textContent: '⋯', 'aria-label': `Map ${label} aanpassen`, onclick: () => editFolder(path)});
+  if (path === 'Nieuw') more.style.visibility = 'hidden';
+  node.append(more);
+  node.ondragover = e => { e.preventDefault(); node.classList.add('drop'); };
+  node.ondragleave = e => { if (!node.contains(e.relatedTarget)) node.classList.remove('drop'); };
+  node.ondrop = e => { e.preventDefault(); node.classList.remove('drop'); moveTo(path); };
+  return [node, ...(down ? [...children.flatMap(f => branch(f, depth + 1, recordings, all)), ...inside.filter(r => r.folder === path).map(r => item(r, depth))] : [])];
+}
+function renderTree() {
+  const focus = document.activeElement?.dataset?.key, scroll = $('tree').scrollTop;
+  if (selected.length && selected.at(-1) !== revealed) {  // klap de map open waar de net gekozen opname in staat
+    revealed = selected.at(-1);
+    revealed.split('/').slice(0, -1).forEach((_, i, parts) => open.add(parts.slice(0, i + 1).join('/')));
+  }
+  const shown = state.recordings.filter(r => (!hits || hits.has(r.id)) && [...filter].every(t => r.tags.includes(t))), filtered = hits || filter.size;
+  $('tree-title').textContent = filtered ? `Gevonden (${shown.length})` : 'Mappen';
+  const everything = el('div', {className: 'folder' + (!selected.length && folder === ALL ? ' on' : '')}, el('span', {className: 'twist none'}, icon('twist')),
+    el('button', {className: 'open', onclick: () => { folder = ALL; selected = []; if (tab !== 'ask') tab = 'files'; render(); }}, icon('wave'), el('span', {className: 'grow', textContent: 'Alle opnames'}), el('span', {className: 'dim small', textContent: state.recordings.length || ''})), el('button', {className: 'more', textContent: '⋯', style: 'visibility:hidden', 'aria-hidden': true, tabIndex: -1}));
+  $('tree').replaceChildren(...(filtered ? [] : [everything]), ...state.folders.filter(f => !f.includes('/')).flatMap(f => branch(f, 0, shown, filtered)), ...shown.filter(r => !r.folder).map(r => item(r, 0)),
+    ...(filtered && !shown.length ? [el('p', {className: 'dim', style: 'padding:8px', textContent: 'Niets gevonden.'})] : []));
+  $('tree').scrollTop = scroll;
   if (focus) document.querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus();
 }
-function renderDetail() {
-  const one = selected.length === 1 ? state.recordings.find(r => r.id === selected[0]) : null;
-  $('welcome').hidden = state.linked || selected.length > 0;
-  $('detail').hidden = !selected.length;
-  $('nothing').hidden = selected.length > 0 || !state.linked;
-  $('nothing-text').textContent = state.recordings.length ? 'Kies een opname om het transcript te lezen.'
-    : 'Druk op Synchroniseren om je opnames op te halen. Ze blijven ook op de recorder staan.';
-  if (!selected.length) { load(null); return; }
-
-  const title = $('title');
-  title.readOnly = !one;
-  if (document.activeElement !== title || shown?.id !== one?.id) title.value = one ? one.name : `${selected.length} opnames gekozen`;
-  const folders = new Set(selected.map(id => state.recordings.find(r => r.id === id).folder));
-  const current = folders.size === 1 ? [...folders][0] : null, move = $('move');
-  if (document.activeElement !== move) {
-    move.replaceChildren(...(current === null || current === '' ? [el('option', {value: '', textContent: 'Kies een map…'})] : []),
-      ...state.folders.map(f => el('option', {value: f, textContent: f.replaceAll('/', ' › ')})), el('option', {value: '\n', textContent: '+ Nieuwe map…'}));
-    move.value = current ?? '';
-  }
-  $('audio').hidden = $('reveal').hidden = $('copy').hidden = !one;
-  if (one) $('copy').disabled = !one.transcribed;
-  load(one);
-}
-// Laadt geluid en tekst; alleen opnieuw als er echt iets anders te tonen is.
-async function load(r) {
-  const audio = $('audio'), box = $('transcript'), before = shown;
-  shown = r && {id: r.id, time: r.time, transcribed: r.transcribed, text: null};
-  if (before?.id !== r?.id) {
-    // Een verplaatste of hernoemde opname is hetzelfde geluid: gewoon laten doorspelen.
-    if (!(before && r && before.time === r.time && before.moved === r.id)) {
-      audio.pause();
-      if (audio.src) { URL.revokeObjectURL(audio.src); audio.removeAttribute('src'); audio.load(); }
-      if (r) call('audio', r.id).then(async b64 => {
-        const blob = new Blob([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], {type: 'audio/ogg'});
-        if (shown?.id === r.id) audio.src = URL.createObjectURL(blob);
-      }).catch(() => {});
-    }
-  } else if (before && r && before.transcribed === r.transcribed) {
-    shown = before;
-    if (r.transcribed) return;
-  }
-  if (!r) { box.replaceChildren(); return; }
-  if (!r.transcribed) {
-    const failed = state.failed.includes(r.id);
-    box.replaceChildren(el('p', {className: 'dim', textContent: failed ? (state.text.error || 'Het transcriberen is mislukt.')
-      : state.text.id === r.id ? 'Het transcript wordt nu gemaakt. Dat kan bij lange opnames even duren; je kunt gewoon doorwerken.' : 'Het transcript volgt automatisch.'}));
-    if (failed) box.append(el('button', {textContent: 'Opnieuw proberen', style: 'margin-top:12px', onclick: () => run('retry_transcription', r.id)}));
-    return;
-  }
-  const text = await call('transcript', r.id).catch(() => null);
-  if (shown?.id !== r.id || text == null) return;
-  shown.text = text;
-  box.scrollTop = 0;
-  box.replaceChildren(...text.split(/\r?\n/).filter(Boolean).map(raw => {
-    const m = raw.match(/^\[(\d+):(\d\d):(\d\d)\] ?(.*)$/);
-    if (!m) return el('div', {className: 'line'}, el('span'), el('span', {textContent: raw}));
-    const at = +m[1] * 3600 + +m[2] * 60 + +m[3];
-    const line = el('div', {className: 'line'}, el('button', {textContent: `${m[1]}:${m[2]}:${m[3]}`, title: 'Afspelen vanaf hier', onclick: () => { audio.currentTime = at; audio.play(); }}), el('span', {textContent: m[4]}));
-    line.dataset.at = at;
-    return line;
+function renderTags() {
+  const names = [...new Set(state.recordings.flatMap(r => r.tags))].sort((a, b) => a.localeCompare(b, 'nl'));
+  filter = new Set([...filter].filter(t => names.includes(t)));
+  $('tags').hidden = !names.length;
+  $('tags').lastElementChild.replaceChildren(...names.map(name => {
+    const b = el('button', {className: 'tag' + (filter.size && !filter.has(name) ? ' off' : ''), textContent: name, 'aria-pressed': filter.has(name), onclick: () => { filter.has(name) ? filter.delete(name) : filter.add(name); renderTags(); renderTree(); }});
+    b.style.setProperty('--hue', hue(name)); return b;
   }));
-}
-function renderJobs() {
-  for (const [id, job] of [['job-sync', state.sync], ['job-text', state.text]]) {
-    const [label, bar] = $(id).children;
-    label.textContent = job.error || job.message;
-    label.title = label.textContent;
-    label.className = job.error ? 'error' : job.busy ? '' : 'dim';
-    bar.hidden = !job.busy;
-    if (job.progress == null) bar.removeAttribute('value'); else bar.value = job.progress;
-  }
-  $('sync').disabled = !state.linked || state.sync.busy;
-  $('sync').textContent = state.sync.busy ? 'Bezig…' : 'Synchroniseren';
+  $('known-tags').replaceChildren(...names.map(value => el('option', {value})));
 }
 
-// Verplaatst of hernoemt de gekozen opnames en houdt ze daarna geselecteerd, met doorspelend geluid.
-async function relocate(action, subject, target) {
-  const open = selected.length === 1 ? shown : null;
+// --- rechterkant ---------------------------------------------------------------------------
+const TABS = {transcript: ['Transcript', 'text'], summary: ['Samenvatting', 'star'], mindmap: ['Mindmap', 'map'], files: ['Opnames', 'wave'], ask: ['Vragen', 'chat']};
+function renderMain() {
+  const r = current(), many = selected.length > 1, welcome = !state.linked && !selected.length && !state.recordings.length;
+  $('welcome').hidden = !welcome;
+  $('view').style.display = welcome ? 'none' : 'contents';
+  for (const b of document.querySelectorAll('.one')) b.disabled = !r;
+  $('trash').disabled = !selected.length;
+  $('again').disabled = $('copy').disabled = $('summarize').disabled = !r?.transcribed;
+  const name = r ? r.name : many ? `${selected.length} opnames gekozen` : folder === ALL ? 'Alle opnames' : pretty(folder);
+  $('bar-title').textContent = welcome ? '' : name;
+  const title = $('title');
+  title.readOnly = !r;
+  if (document.activeElement !== title || title.dataset.for !== (r?.id ?? '')) { title.value = name; title.dataset.for = r?.id ?? ''; }
+  const shown = state.recordings.filter(x => within(x, folder));
+  $('facts').textContent = r ? `${date(r.time, true)}${r.duration == null ? '' : ' · ' + clock(r.duration)}` : many ? '' : `${shown.length} ${shown.length === 1 ? 'opname' : 'opnames'} · ${clock(shown.reduce((n, x) => n + (x.duration ?? 0), 0))}`;
+  renderMove();
+  $('labels').hidden = !r;
+  if (r) {
+    $('chips').replaceChildren(...r.tags.map(t => chip(t, el('button', {textContent: '×', 'aria-label': `Label ${t} weghalen`, onclick: () => run('set_tags', r.id, r.tags.filter(x => x !== t))}))));
+    $('sensitive').setAttribute('aria-pressed', r.sensitive);
+    $('sensitive').lastElementChild.textContent = r.sensitive ? 'Gevoelig: gaat nooit naar Claude' : 'Gevoelig?';
+  }
+  const names = many ? [] : r ? ['transcript', 'summary', 'mindmap', 'ask'] : ['files', 'ask'];
+  if (!names.includes(tab)) tab = names[0] ?? tab;
+  $('tabs').replaceChildren(...names.map(t => { const b = el('button', {onclick: () => { tab = t; renderMain(); }}, icon(TABS[t][1]), TABS[t][0]); if (t === tab) b.setAttribute('aria-current', 'page'); return b; }));
+  play(r);
+  renderContent(r, many, shown);
+}
+function renderMove() {
+  const move = $('move');
+  move.hidden = !selected.length;
+  if (!selected.length || document.activeElement === move) return;
+  const folders = new Set(selected.map(id => state.recordings.find(r => r.id === id).folder)), now = folders.size === 1 ? [...folders][0] : '';
+  move.replaceChildren(...(now ? [] : [el('option', {value: '', textContent: 'Kies een map…'})]), ...state.folders.map(f => el('option', {value: f, textContent: pretty(f)})), el('option', {value: '\n', textContent: '+ Nieuwe map…'}));
+  move.value = now;
+}
+// Het geluid hoort bij de opname, niet bij de naam: na verplaatsen of hernoemen speelt het door.
+function play(r) {
+  const audio = $('audio');
+  $('player').hidden = !r;
+  if (sound?.id === r?.id) return;
+  if (sound?.moved && sound.moved === r?.id) { sound.id = r.id; return; }
+  audio.pause();
+  if (audio.src) { URL.revokeObjectURL(audio.src); audio.removeAttribute('src'); audio.load(); }
+  const mine = sound = r ? {id: r.id} : null;
+  if (r) call('audio', r.id).then(b64 => {
+    const blob = new Blob([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], {type: 'audio/ogg'});
+    if (sound === mine) audio.src = URL.createObjectURL(blob);
+  }).catch(() => {});
+}
+function jump(at) { const p = at.split(':').map(Number); while (p.length < 3) p.unshift(0); $('audio').currentTime = p[0] * 3600 + p[1] * 60 + p[2]; $('audio').play(); }
+
+async function renderContent(r, many, shown) {
+  if (r && (detail?.id !== r.id || detail.revision !== r.revision)) {
+    const data = await call('detail', r.id).catch(() => null);
+    if (!data || current()?.id !== r.id) return;
+    detail = {id: r.id, revision: r.revision, ...data};
+  }
+  const ai = state.ai, mine = r ? ai.id === r.id : ai.folder === folder, busy = ai.busy && mine;
+  // Alleen opnieuw tekenen als er echt iets veranderd is; zo blijven selectie en schuifbalk staan.
+  const where = JSON.stringify([tab, r?.id ?? folder, many]), key = where + JSON.stringify([r?.revision, r && status(r), r?.sensitive, state.claude, mine && ai, state.chats[folder], style,
+    !r && [shown.map(x => [x.id, status(x), x.summarized])], many && selected, state.failed]);
+  if (key === drawn) return;
+  const same = drawn.startsWith(where), box = $('content'), scroll = box.scrollTop, bottom = box.scrollHeight - box.clientHeight - scroll < 30;
+  drawn = key;
+  $('controls').hidden = true; $('composer').hidden = tab !== 'ask' || many || !state.claude.linked || (r && (!r.transcribed || r.sensitive));
+  let nodes;
+  if (many) nodes = [el('div', {className: 'empty dim'}, 'Kies hierboven een map, of sleep de opnames naar een map links.')];
+  else if (tab === 'files') nodes = files(shown);
+  else if (r && !r.transcribed) nodes = [waiting(r)];
+  else if (tab === 'transcript') nodes = detail.lines.map((line, i) => card(r, line, i));
+  else if (r?.sensitive && tab !== 'transcript') nodes = [el('div', {className: 'empty'}, el('h2', {textContent: 'Gevoelige opname'}), el('span', {className: 'dim', textContent: 'Dit transcript blijft op deze pc en gaat nooit naar Claude. Zet “Gevoelig” hierboven uit als dat toch mag.'})), ...saved()];
+  else if (tab === 'summary') nodes = summary(r, busy);
+  else if (tab === 'mindmap') nodes = mindmap(r, busy);
+  else nodes = chat(r, busy, r ? detail.chat : state.chats[folder] ?? []);
+  box.replaceChildren(...nodes);
+  box.scrollTop = same ? (tab === 'ask' && bottom ? box.scrollHeight : scroll) : tab === 'ask' ? box.scrollHeight : 0;
+  const field = $('composer').querySelector('textarea');
+  $('composer').querySelector('button').disabled = ai.busy;
+  if (!same) field.value = drafts[r?.id ?? folder] ?? '';
+  highlight();
+}
+function files(shown) {
+  if (!shown.length) return [el('div', {className: 'empty dim'}, state.recordings.length ? 'Deze map is leeg. Sleep er een opname naartoe.' : 'Druk op Synchroniseren om je opnames op te halen. Ze blijven ook op de recorder staan.')];
+  return [el('div', {className: 'files'}, shown.map(r => el('button', {onclick: () => { selected = [r.id]; tab = 'transcript'; render(); }}, icon('wave'), el('span', {className: 'grow cut', textContent: r.name}),
+    el('span', {className: 'dim small', textContent: status(r) ?? (r.folder === folder ? '' : pretty(r.folder))}), el('span', {className: 'dim small', textContent: date(r.time)}), el('span', {className: 'dim small', textContent: r.duration == null ? '' : clock(r.duration)}))))];
+}
+function waiting(r) {
+  const failed = state.failed.includes(r.id);
+  return el('div', {className: 'empty'}, el('span', {className: 'dim', textContent: failed ? (state.text.error || 'Het transcriberen is mislukt.') : state.text.id === r.id ? 'Het transcript wordt nu gemaakt op deze pc. Dat kan bij lange opnames even duren; je kunt gewoon doorwerken.' : 'Het transcript volgt automatisch.'}),
+    failed && el('button', {textContent: 'Opnieuw proberen', onclick: () => run('retry_transcription', r.id)}));
+}
+function card(r, line, index) {
+  const pill = line.speaker && el('button', {className: 'tag', textContent: line.speaker, title: 'Naam van deze spreker wijzigen', onclick: e => { e.stopPropagation(); nameSpeaker(r, line.speaker); }});
+  pill?.style.setProperty('--hue', hue(line.speaker));
+  const box = el('div', {className: 'card', title: line.at ? 'Klik om af te spelen' : '', onclick: () => { if (line.at && !getSelection().toString()) jump(line.at); }},
+    el('div', {className: 'head'}, pill, el('button', {className: 'symbol edit', title: 'Tekst aanpassen', 'aria-label': 'Tekst aanpassen', onclick: e => { e.stopPropagation(); editLine(r, line, index); }}, icon('pen'))), el('div', {className: 'text', textContent: line.text}));
+  const node = el('div', {className: 'line'}, el('time', {textContent: line.at ?? ''}), box);
+  if (line.at) { const [h, m, s] = line.at.split(':').map(Number); node.dataset.at = h * 3600 + m * 60 + s; }
+  return node;
+}
+
+// --- Claude --------------------------------------------------------------------------------
+function connect() {
+  return el('div', {className: 'empty'}, el('h2', {textContent: 'Koppel je Claude-abonnement'}),
+    el('span', {className: 'dim', textContent: 'Met Claude maak je samenvattingen en mindmaps en stel je vragen over je gesprekken. Zonder Claude werkt al het andere gewoon, volledig op deze pc.'}),
+    el('button', {className: 'primary', textContent: 'Claude koppelen', onclick: openSettings}));
+}
+const fault = busy => !busy && state.ai.error && lastAsk === where() ? el('p', {className: 'error', style: 'margin-bottom:12px', textContent: state.ai.error}) : null;
+let lastAsk = null;
+const where = () => tab + '|' + (selected[0] ?? folder);
+function writing(label) { return el('div', {className: 'card'}, el('p', {className: 'dim small', textContent: label}), markdown(state.ai.text, false)); }
+async function permit(r) {  // vraagt één keer per opname toestemming voordat de tekst de pc verlaat
+  if (r.allowed) return true;
+  const words = detail.lines.reduce((n, l) => n + l.text.split(/\s+/).length, 0);
+  return dialog('Transcript naar Claude sturen?', `De tekst van “${r.name}” (ongeveer ${words} woorden) gaat via jouw eigen Claude-account naar Anthropic. Het geluid blijft op deze pc.\n\nDeze vraag krijg je één keer per opname.`, null, 'Versturen');
+}
+async function think(action, ...args) { lastAsk = where(); return run(action, ...args); }
+function saved() {  // wat er al gemaakt was blijft leesbaar, ook bij een gevoelige opname
+  if (tab === 'summary') { const s = detail.summaries.find(x => x.id === detail.chosen); return s ? [el('div', {className: 'card'}, markdown(s.text, true))] : []; }
+  return [];
+}
+function summary(r, busy) {
+  if (!state.claude.linked) return [...saved(), connect()];
+  const kinds = el('select', {'aria-label': 'Soort samenvatting', onchange: e => { style = e.target.value; renderMain(); }}, Object.entries(state.styles).map(([value, textContent]) => el('option', {value, textContent})), el('option', {value: 'eigen', textContent: 'Eigen wens…'}));
+  kinds.value = style;
+  const wish = style === 'eigen' && el('input', {className: 'grow', value: own, placeholder: 'Bijvoorbeeld: alleen de punten over de btw', 'aria-label': 'Je wens', oninput: e => own = e.target.value});
+  const versions = detail.summaries, chosen = versions.find(s => s.id === detail.chosen);
+  const pick = versions.length > 0 && el('select', {'aria-label': 'Versie', style: 'margin-left:auto', onchange: e => run('choose_summary', r.id, e.target.value)}, versions.map(s => el('option', {value: s.id, textContent: `${s.style} · ${date(s.time)}`})));
+  if (pick) pick.value = detail.chosen;
+  $('controls').hidden = false;
+  $('controls').replaceChildren(...[kinds, wish, el('button', {className: 'primary', disabled: state.ai.busy, textContent: versions.length ? 'Opnieuw samenvatten' : 'Samenvatten', onclick: () => summarize(r)}), pick,
+    pick && el('button', {className: 'symbol', title: 'Deze versie verwijderen', 'aria-label': 'Deze versie verwijderen', onclick: async () => { if (await ask({title: 'Deze versie verwijderen?', text: 'Andere versies blijven staan.', ok: 'Verwijderen', danger: true})) run('delete_summary', r.id, detail.chosen); }}, icon('trash'))].filter(Boolean));
+  if (busy && state.ai.kind === 'summary') return [writing('Claude schrijft de samenvatting…')];
+  const heading = chosen?.text.match(/^#\s+(.+)$/m)?.[1].replace(/[*_]/g, '');
+  return [fault(busy), chosen ? el('div', {className: 'card', style: 'padding:16px 20px'}, markdown(chosen.text, true), heading && heading !== r.name && el('button', {className: 'plain small dim', style: 'margin:12px 0 0 -12px', textContent: 'Gebruik deze titel als naam van de opname', onclick: () => relocate('rename', r.id, heading)}))
+    : el('div', {className: 'empty dim'}, 'Kies een soort samenvatting en klik op Samenvatten. Je kunt er later meer maken; alle versies blijven bewaard.')].filter(Boolean);
+}
+async function summarize(r) {
+  if (style === 'eigen' && !own.trim()) return oops(new Error('Beschrijf eerst wat je in de samenvatting wilt.'));
+  if (await permit(r)) think('summarize', r.id, style, own, true);
+}
+function mindmap(r, busy) {
+  if (!state.claude.linked && !detail.mindmap) return [connect()];
+  const make = async () => { if (await permit(r)) think('mindmap', r.id, true); };
+  if (busy && state.ai.kind === 'mindmap') return [writing('Claude maakt de mindmap…')];
+  if (!detail.mindmap) return [fault(busy), el('div', {className: 'empty'}, el('span', {className: 'dim', textContent: 'Zie het hele gesprek in één oogopslag.'}), el('button', {className: 'primary', textContent: 'Mindmap maken', disabled: state.ai.busy, onclick: make}))].filter(Boolean);
+  if (state.claude.linked) { $('controls').hidden = false; $('controls').replaceChildren(el('button', {textContent: 'Opnieuw maken', disabled: state.ai.busy, onclick: make})); }
+  const root = {text: '', kids: []}, stack = [[-1, root]];
+  for (const raw of detail.mindmap.split('\n')) {
+    const m = raw.match(/^(\s*)(?:[-*+]|\d+\.)\s+(.+)$/);
+    if (!m) { if (raw.trim() && !root.text) root.text = raw.replace(/^#+\s*/, '').replace(/\*\*/g, ''); continue; }
+    while (stack.at(-1)[0] >= m[1].length) stack.pop();
+    const node = {text: m[2].replace(/\*\*/g, ''), kids: []}; stack.at(-1)[1].kids.push(node); stack.push([m[1].length, node]);
+  }
+  const grow = (n, h) => { const kids = n.kids.length && el('div', {className: 'kids'}, n.kids.map((k, i) => { const d = el('div', {className: 'node'}, ...grow(k, h ?? (i * 67 + 210) % 360)); d.style.setProperty('--hue', h ?? (i * 67 + 210) % 360); return d; })); return [el('div', {className: 'label', textContent: n.text}), kids].filter(Boolean); };
+  return [fault(busy), el('div', {className: 'map'}, ...grow(root.text || root.kids.length !== 1 ? root : root.kids[0]))].filter(Boolean);
+}
+function chat(r, busy, turns) {
+  if (!state.claude.linked) return [connect()];
+  const starters = r ? ['Welke afspraken zijn er gemaakt?', 'Wat moet ik zelf nog doen?', 'Schrijf een e-mail met de afspraken voor de klant.'] : ['Welke acties staan er nog open?', 'Wat is er over de btw gezegd?', 'Zet de belangrijkste besluiten op een rij.'];
+  const nodes = turns.map(t => el('div', {className: 'turn'}, el('div', {className: 'q', textContent: t.question}), el('div', {className: 'card'}, markdown(t.answer, !!r)), t.note && el('span', {className: 'dim small', textContent: `Opnames: ${t.note}`})));
+  if (busy && state.ai.kind === 'ask') nodes.push(el('div', {className: 'turn'}, pending && el('div', {className: 'q', textContent: pending}), writing('Claude leest en schrijft…')));
+  else if (!turns.length) nodes.push(el('div', {className: 'empty'}, el('h2', {textContent: r ? 'Vraag iets over dit gesprek' : `Vraag iets over ${folder === ALL ? 'al je opnames' : pretty(folder)}`}), starters.map(s => el('button', {textContent: s, onclick: () => question(s)}))));
+  else nodes.push(el('button', {className: 'plain small dim', textContent: 'Vragen wissen', onclick: () => run('clear_chat', r?.id ?? null, folder)}));
+  const error = fault(busy); if (error) nodes.push(error);
+  return nodes;
+}
+let pending = '';
+async function question(text) {
+  const r = current();
+  let allow = true;
+  if (r) { if (!await permit(r)) return; }
+  else {
+    const fresh = state.recordings.filter(x => within(x, folder) && x.transcribed && !x.sensitive && !x.allowed);
+    if (fresh.length) allow = await dialog('Transcripten naar Claude sturen?', `Voor deze vraag gaat de tekst van ${fresh.length} ${fresh.length === 1 ? 'opname' : 'opnames'} waarvoor je nog geen toestemming gaf via jouw eigen Claude-account naar Anthropic. Gevoelige opnames en al het geluid blijven op deze pc.`, null, 'Versturen');
+    if (!allow) return;
+  }
+  pending = text;
+  delete drafts[r?.id ?? folder]; $('composer').querySelector('textarea').value = '';
+  lastAsk = where();
+  try { await call('ask', r?.id ?? null, folder, text, allow); } catch (e) { $('composer').querySelector('textarea').value = drafts[r?.id ?? folder] = text; oops(e); }
+  await refresh();
+}
+// Zet eenvoudige Markdown om in elementen. Tekst wordt altijd als tekst ingevoegd, nooit als HTML.
+function markdown(source, clickable) {
+  const inline = text => text.split(/(\*\*[^*]+\*\*|\*[^*\s][^*]*\*|`[^`]+`|\[\d{1,2}:\d\d(?::\d\d)?\])/).filter(Boolean).map(part =>
+    /^\*\*.+\*\*$/.test(part) ? el('strong', {}, ...inline(part.slice(2, -2))) : /^\*.+\*$/.test(part) ? el('em', {textContent: part.slice(1, -1)}) : /^`.+`$/.test(part) ? part.slice(1, -1)
+    : /^\[\d/.test(part) ? (clickable ? el('button', {className: 'at', textContent: part.slice(1, -1), title: 'Luister vanaf hier', onclick: () => jump(part.slice(1, -1))}) : el('span', {className: 'dim small', textContent: part.slice(1, -1)})) : part);
+  const box = el('div', {className: 'text'}); let lists = [], paragraph = null;
+  for (const raw of source.split('\n')) {
+    const bullet = raw.match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/), head = raw.match(/^(#{1,6})\s+(.*)$/);
+    if (bullet) {
+      paragraph = null;
+      const depth = bullet[1].length;
+      while (lists.length && lists.at(-1).depth > depth) lists.pop();
+      if (!lists.length || lists.at(-1).depth < depth) { const list = el(/\d/.test(bullet[2]) ? 'ol' : 'ul'); (lists.at(-1)?.list.lastElementChild ?? box).append(list); if (/\d/.test(bullet[2])) list.start = parseInt(bullet[2]); lists.push({depth, list}); }
+      lists.at(-1).list.append(el('li', {}, ...inline(bullet[3])));
+    } else if (!raw.trim()) paragraph = null;
+    else if (lists.length && /^\s+/.test(raw)) lists.at(-1).list.lastElementChild.append(' ', ...inline(raw.trim()));
+    else {
+      lists = [];
+      if (/^\s*([-*_])\1{2,}\s*$/.test(raw)) { paragraph = null; continue; }
+      if (head) { paragraph = null; box.append(el(head[1].length < 3 ? 'h3' : 'h4', {}, ...inline(head[2]))); }
+      else if (raw.startsWith('>')) { paragraph = null; box.append(el('blockquote', {}, ...inline(raw.replace(/^>\s?/, '')))); }
+      else if (paragraph) paragraph.append(el('br'), ...inline(raw)); else box.append(paragraph = el('p', {}, ...inline(raw)));
+    }
+  }
+  return box;
+}
+
+// --- bewerken ------------------------------------------------------------------------------
+async function nameSpeaker(r, name) {
+  const next = await ask({title: 'Wie is dit?', text: `“${name}” krijgt deze naam in het hele transcript. Kies je de naam van een andere spreker, dan worden ze samengevoegd.`, value: name, ok: 'Opslaan'});
+  if (next && next !== name) run('rename_speaker', r.id, name, next);
+}
+async function editLine(r, line, index) {
+  const text = el('textarea', {value: line.text, rows: 7, 'aria-label': 'Tekst'}), names = detail.speakers;
+  const who = names.length > 0 && el('select', {'aria-label': 'Spreker'}, names.map(n => el('option', {value: n, textContent: n})), el('option', {value: '', textContent: 'Geen spreker'}));
+  if (who) who.value = line.speaker ?? '';
+  if (!await dialog('Tekst aanpassen', '', el('div', {style: 'display:grid;gap:10px'}, who, text), 'Opslaan')) return;
+  const next = text.value.trim().replace(/\s+/g, ' '), fix = change(line.text, next);
+  try { await call('edit_line', r.id, index, line.text, next, who ? who.value || null : line.speaker); await refresh(); } catch (e) { return oops(e); }
+  if (fix && await dialog('Voortaan zo schrijven?', `“${fix[0]}” wordt “${fix[1]}” in dit hele transcript en in alle volgende. Je vindt dit terug in de woordenlijst bij Instellingen.`, null, 'Onthouden')) run('remember', r.id, ...fix);
+}
+function change(before, after) {  // één verbeterd woord of naam, als dat de enige wijziging is
+  const a = before.split(' '), b = after.split(' '); let i = 0, j = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  while (j < a.length - i && j < b.length - i && a.at(-1 - j) === b.at(-1 - j)) j++;
+  const trim = w => w.join(' ').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''), old = a.slice(i, a.length - j), next = b.slice(i, b.length - j), x = trim(old), y = trim(next);
+  return old.length && next.length && old.length < 4 && next.length < 5 && x.length > 2 && y && x !== y ? [x, y] : null;
+}
+async function relocate(action, subject, target) {  // verplaatst of hernoemt, houdt de keuze vast en laat het geluid doorspelen
+  const one = selected.length === 1;
   paused = true;
-  try {
-    const moved = [await call(action, subject, target)].flat();
-    if (open) open.moved = moved[0];
-    selected = moved;
-  } catch (e) { ask({title: 'Dat lukte niet', text: e.message, ok: 'Oké', only: true}); }
+  try { const moved = [await call(action, subject, target)].flat(); if (one && sound) sound.moved = moved[0]; if (one && drafts[selected[0]]) drafts[moved[0]] = drafts[selected[0]]; selected = moved; }
+  catch (e) { oops(e); }
   finally { paused = false; seen = ''; await refresh(); }
 }
 function moveTo(target) { if (selected.length) return relocate('move', [...selected], target); }
 async function newFolder(parent) {
-  const name = await ask({title: 'Nieuwe map', text: parent ? `In ${parent.replaceAll('/', ' › ')}` : 'Bijvoorbeeld de naam van een klant.', value: '', ok: 'Map maken'});
-  return name ? run('create_folder', parent, name) : null;
+  const name = await ask({title: 'Nieuwe map', text: parent ? `In ${pretty(parent)}` : 'Bijvoorbeeld de naam van een klant.', value: '', ok: 'Map maken'});
+  const made = name ? await run('create_folder', parent, name) : null;
+  if (made && parent) { open.add(parent); }
+  return made;
 }
-async function editFolder(path) {
-  const d = el('dialog', {}, el('h2', {textContent: path.replaceAll('/', ' › ')}), el('div', {className: 'tools', style: 'justify-content:flex-start;margin-top:12px'}));
+const show = path => { if (path) { folder = path; selected = []; if (tab !== 'ask') tab = 'files'; render(); } };
+function editFolder(path) {
+  const d = el('dialog', {}, el('h2', {textContent: pretty(path)}), el('div', {className: 'row', style: 'justify-content:flex-start;margin-top:14px'}));
   const add = (label, action, danger) => d.lastChild.append(el('button', {textContent: label, className: danger ? 'danger' : '', onclick: () => { d.close(); action(); }}));
-  add('Submap maken', async () => { const made = await newFolder(path); if (made) { folder = made; selected = []; render(); } });
+  add('Submap maken', async () => show(await newFolder(path)));
   add('Naam wijzigen', async () => {
     const name = await ask({title: 'Map hernoemen', value: path.split('/').pop(), ok: 'Opslaan'});
     if (!name) return;
     const was = folder, next = await run('rename_folder', path, name);
-    if (next && was !== ALL && (was === path || was.startsWith(path + '/'))) { folder = next + was.slice(path.length); render(); }
+    if (!next) return;
+    open = new Set([...open].map(p => p === path || p.startsWith(path + '/') ? next + p.slice(path.length) : p));
+    if (was === path || was.startsWith(path + '/')) folder = next + was.slice(path.length);
+    render();
   });
   add('Toon in Verkenner', () => run('reveal', path));
   add('Verwijderen', () => run('delete_folder', path), true);
@@ -399,9 +561,42 @@ async function editFolder(path) {
   document.body.append(d); d.showModal();
 }
 async function confirmKey() {
-  const yes = await ask({title: 'Recorder nu koppelen?', ok: 'Koppelen', text: 'Deze recorder heeft nog geen sleutel. Meestal betekent dit dat hij nog niet met de Plaud-app is gekoppeld.\n\nAls je doorgaat, wordt hij aan jouw Plaud-account gekoppeld. Doe dit alleen als het jouw recorder is.'});
-  if (yes) run('sync', true);
+  if (await ask({title: 'Recorder nu koppelen?', ok: 'Koppelen', text: 'Deze recorder heeft nog geen sleutel. Meestal betekent dit dat hij nog niet met de Plaud-app is gekoppeld.\n\nAls je doorgaat, wordt hij aan jouw Plaud-account gekoppeld. Doe dit alleen als het jouw recorder is.'})) run('sync', true);
 }
+
+// --- balken en instellingen ----------------------------------------------------------------
+function renderJobs() {
+  const label = {summary: 'Claude vat samen…', mindmap: 'Claude maakt een mindmap…', ask: 'Claude beantwoordt je vraag…'}[state.ai.kind];
+  for (const [id, job] of [['job-sync', state.sync], ['job-text', state.text], ['job-ai', {busy: state.ai.busy, message: state.ai.busy ? label : '', error: state.ai.error}]]) {
+    const [text, bar] = $(id).children;
+    text.textContent = text.title = job.error || job.message;
+    text.className = 'cut ' + (job.error ? 'error' : job.busy ? '' : 'dim');
+    bar.hidden = !job.busy;
+    if (job.progress == null) bar.removeAttribute('value'); else bar.value = job.progress;
+  }
+  $('stop').hidden = !state.ai.busy;
+  $('sync').disabled = !state.linked || state.sync.busy;
+  $('sync').textContent = state.sync.busy ? 'Bezig…' : 'Synchroniseren';
+}
+function renderSettings() {
+  $('root').textContent = state.root;
+  for (const s of document.querySelectorAll('[data-option]')) s.value = state[s.dataset.option];
+  $('unlink').hidden = !state.linked; $('no-recorder').hidden = state.linked;
+  const c = state.claude, note = ' Claude krijgt alleen tekst van opnames waarvoor jij toestemming geeft.';
+  $('claude-state').textContent = !c.checked ? 'Even kijken…' : c.linked ? `Gekoppeld${c.plan ? ` (abonnement: ${c.plan})` : ''}.${note}`
+    : c.installed ? 'Claude Code is geïnstalleerd. Log nog in met je Claude-account (Pro, Max, Team of Enterprise). Dat gebeurt op de site van Anthropic; dit programma ziet je wachtwoord niet.'
+    : 'Hiervoor is Claude Code nodig, het gratis programma van Anthropic dat met jouw Claude-abonnement werkt (Pro, Max, Team of Enterprise).';
+  const button = (textContent, onclick, className = '') => el('button', {type: 'button', textContent, onclick, className});
+  $('claude-buttons').replaceChildren(...(!c.checked ? [] : c.linked ? [] : c.installed ? [button('Inloggen bij Claude', () => run('login_claude'), 'primary')] : [button('Claude Code installeren', async () => {
+    if (await ask({title: 'Claude Code installeren?', ok: 'Installeren', text: 'Er opent een venster dat Claude Code ophaalt van claude.ai, de site van Anthropic. Dat duurt meestal een paar minuten. Sluit het venster als het klaar is en klik daarna op Opnieuw kijken.'})) run('install_claude');
+  }, 'primary')]), ...(c.checked ? [button('Opnieuw kijken', e => { e.target.disabled = true; run('check_claude'); })] : []));
+}
+function openSettings() {
+  $('words').value = Object.entries(state.words).map(([a, b]) => a === b ? a : `${a} = ${b}`).join('\n');
+  $('settings').showModal(); call('check_claude').then(refresh).catch(() => {});
+}
+$('settings').onclose = () => { const text = $('words').value; if (text !== Object.entries(state.words).map(([a, b]) => a === b ? a : `${a} = ${b}`).join('\n')) run('set_words', text); };
+window.onfocus = () => { if (state && $('settings').open && !state.claude.linked) call('check_claude').then(refresh).catch(() => {}); };
 
 $('sync').onclick = () => { askedKey = false; run('sync'); };
 $('link').onclick = async () => { $('link').disabled = true; await run('link'); $('link').disabled = false; };
@@ -410,48 +605,52 @@ $('link-code').onclick = async () => {
     text: 'Log in Chrome of Edge in op web.plaud.ai. Druk op F12 en open Toepassing › Cookies › web.plaud.ai. Kopieer de waarde van pld_ut en plak die hier.\n\nDeel deze code met niemand; hij geeft toegang tot je Plaud-account.'});
   if (code) run('link_with_code', code);
 };
-$('new-folder').onclick = async () => { const made = await newFolder(''); if (made) { folder = made; selected = []; render(); } };
+$('new-folder').onclick = async () => show(await newFolder(''));
 $('move').onchange = async e => {
-  const value = e.target.value;
-  e.target.blur();
+  const value = e.target.value; e.target.blur();
   if (value !== '\n') { if (value) moveTo(value); return; }
-  const made = await newFolder('');
-  if (made) moveTo(made); else render();
+  const made = await newFolder(''); if (made) moveTo(made); else render();
 };
-$('title').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') { e.target.value = state.recordings.find(r => r.id === selected[0])?.name ?? ''; e.target.blur(); } };
-$('title').onchange = async e => {
-  const old = selected[0], name = e.target.value.trim(), r = state.recordings.find(x => x.id === old);
-  if (selected.length !== 1 || !r || !name || name === r.name) { render(); return; }
-  relocate('rename', old, name);
-};
+$('title').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') { e.target.value = current()?.name ?? ''; e.target.blur(); } };
+$('title').onchange = e => { const r = current(), name = e.target.value.trim(); if (r && name && name !== r.name) relocate('rename', r.id, name); else render(); };
+$('new-tag').onkeydown = e => { const r = current(), name = e.target.value.trim(); if (e.key === 'Enter' && r && name) { e.target.value = ''; run('set_tags', r.id, [...r.tags, name]); } };
+$('sensitive').onclick = () => { const r = current(); run('set_sensitive', r.id, !r.sensitive); };
+$('summarize').onclick = () => { tab = 'summary'; render(); };
+$('again').onclick = async () => { const r = current(); if (await ask({title: 'Opnieuw transcriberen?', text: 'Het huidige transcript gaat naar de Prullenbak, ook wat je zelf hebt aangepast. Samenvattingen blijven staan.', ok: 'Opnieuw transcriberen'})) { tab = 'transcript'; run('transcribe_again', r.id); } };
 $('copy').onclick = () => {
-  if (!shown?.text) return;
-  const area = el('textarea', {value: shown.text});  // navigator.clipboard bestaat niet in dit venster
+  const s = detail.summaries.find(x => x.id === detail.chosen);
+  const text = tab === 'summary' ? s?.text : tab === 'mindmap' ? detail.mindmap : tab === 'ask' ? detail.chat.at(-1)?.answer : detail.lines.map(l => `${l.at ? `[${l.at}] ` : ''}${l.speaker ? l.speaker + ': ' : ''}${l.text}`).join('\n');
+  if (!text) return;
+  const area = el('textarea', {value: text});  // navigator.clipboard bestaat niet in dit venster
   document.body.append(area); area.select(); document.execCommand('copy'); area.remove();
-  $('copy').textContent = 'Gekopieerd'; setTimeout(() => $('copy').textContent = 'Tekst kopiëren', 1500);
+  const use = $('copy').querySelector('svg'); use.style.color = '#4fbf7a'; $('copy').title = 'Gekopieerd'; setTimeout(() => { use.style.color = ''; $('copy').title = 'Tekst kopiëren'; }, 1500);
 };
 $('reveal').onclick = () => run('reveal', selected[0]);
 $('trash').onclick = async () => {
-  const many = selected.length > 1;
-  if (await ask({title: many ? `${selected.length} opnames verwijderen?` : 'Opname verwijderen?', danger: true, ok: 'Naar Prullenbak',
-    text: 'Geluid en transcript gaan naar de Prullenbak. De opname op de recorder blijft staan en wordt niet opnieuw opgehaald.'})) run('trash', selected);
+  if (await ask({title: selected.length > 1 ? `${selected.length} opnames verwijderen?` : 'Opname verwijderen?', danger: true, ok: 'Naar Prullenbak',
+    text: 'Geluid, transcript en samenvattingen gaan naar de Prullenbak. De opname op de recorder blijft staan en wordt niet opnieuw opgehaald.'})) run('trash', selected);
 };
-$('options').onclick = () => $('settings').showModal();
-$('choose-root').onclick = $('cloud-fix').onclick = async () => { $('settings').close(); if (await run('choose_root')) { folder = ALL; selected = []; render(); } };
+$('stop').onclick = () => run('stop_claude');
+$('options').onclick = openSettings;
+$('choose-root').onclick = $('cloud-fix').onclick = async () => { $('settings').close(); if (await run('choose_root')) show(ALL); render(); };
 $('unlink').onclick = async () => { $('settings').close(); if (await ask({title: 'Recorder ontkoppelen?', text: 'De sleutel wordt van deze pc verwijderd. Je opnames blijven staan. Om weer te synchroniseren log je opnieuw in.', ok: 'Ontkoppelen', danger: true})) run('unlink'); };
 for (const s of document.querySelectorAll('[data-option]')) s.onchange = () => run('set_option', s.dataset.option, s.value);
+const field = $('composer').querySelector('textarea');
+field.oninput = () => drafts[selected[0] ?? folder] = field.value;
+field.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('composer').requestSubmit(); } };
+$('composer').onsubmit = e => { e.preventDefault(); if (field.value.trim() && !state.ai.busy) question(field.value.trim()); };
 let typing;
 $('search').oninput = () => { clearTimeout(typing); typing = setTimeout(async () => {
-  const query = $('search').value.trim();
-  const found = query ? await call('search', query).catch(() => []) : null;
+  const query = $('search').value.trim(), found = query ? await call('search', query).catch(() => []) : null;
   if (query !== $('search').value.trim()) return;
-  hits = found && new Set(found); selected = []; render();
+  hits = found && new Set(found); renderTree();
 }, 250); };
-$('audio').ontimeupdate = () => {
+function highlight() {
   const now = $('audio').currentTime, lines = [...document.querySelectorAll('.line[data-at]')];
-  const at = lines.findLast(l => +l.dataset.at <= now + .05);
+  const at = now > 0 ? lines.findLast(l => +l.dataset.at <= now + .05) : null;
   for (const l of lines) l.classList.toggle('now', l === at);
-};
+}
+$('audio').ontimeupdate = highlight;
 
 async function begin() {
   await refresh();
