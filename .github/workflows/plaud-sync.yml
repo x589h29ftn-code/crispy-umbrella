@@ -57,6 +57,7 @@ jobs:
           $voice.Speak("Good morning. I have received the invoice for the new oven. We will discuss the tax return next week.")
           $voice.SelectVoiceByHints("Female")
           $voice.Speak("Thank you very much. I will send you the lease agreement this afternoon, together with the other documents.")
+          $voice.GetInstalledVoices().VoiceInfo | Format-Table Name, Gender, Culture
           $voice.Dispose()
           $env:PLAUD_SYNC_HOME = "$env:RUNNER_TEMP\plaud"
           $run = Start-Process dist\PlaudSync\PlaudSync.exe -ArgumentList "--zelftest","$env:RUNNER_TEMP\uitslag.txt","$env:RUNNER_TEMP\spraak.wav" -PassThru
@@ -64,6 +65,13 @@ jobs:
           Get-Content "$env:RUNNER_TEMP\uitslag.txt" -ErrorAction SilentlyContinue
           if (-not $done) { Stop-Process -Id $run.Id; Write-Error "Zelftest duurde te lang" }
           if ($run.ExitCode -ne 0) { Get-Content "$env:PLAUD_SYNC_HOME\logboek.txt" -ErrorAction SilentlyContinue; exit 1 }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zelftest-geluid
+          path: ${{ runner.temp }}/spraak.wav
+          retention-days: 3
 
       - name: Installer
         shell: pwsh

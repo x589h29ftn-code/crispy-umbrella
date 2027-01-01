@@ -33,6 +33,7 @@ elif "kopregel" in prompt:
 else:
     answer = "De facturen komen **vrijdag** [00:00:12]."
 send({"type": "system", "subtype": "init"})
+send({"type": "system", "subtype": "anders", "event": "tekst"})
 for i in range(0, len(answer), 9):
     delta = {"type": "text_delta", "text": answer[i : i + 9]}
     send({"type": "stream_event", "event": {"type": "content_block_delta", "delta": delta}})

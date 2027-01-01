@@ -193,10 +193,13 @@ class Claude:
                     message = json.loads(raw)
                 except ValueError:
                     continue
-                event = message.get("event") or {}
-                if event.get("type") == "content_block_delta" and event["delta"].get("type") == "text_delta":
-                    text += event["delta"]["text"]
-                    progress(text)
+                if not isinstance(message, dict):
+                    continue
+                if message.get("type") == "stream_event":  # andere berichten hebben soms ook een "event"
+                    event = message["event"]
+                    if event.get("type") == "content_block_delta" and event["delta"].get("type") == "text_delta":
+                        text += event["delta"]["text"]
+                        progress(text)
                 elif message.get("type") == "result":
                     result = message
             process.wait(timeout=30)
