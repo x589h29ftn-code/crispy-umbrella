@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import io
 import logging
 import os
 import subprocess
@@ -13,7 +14,7 @@ import time
 import uuid
 from pathlib import Path
 
-from . import claude, files, storage, vaktermen
+from . import claude, files, storage, vaktermen, vault
 from .account import LOGIN_COOKIE, LOGIN_URL, Account
 from .library import INBOX, Library, clean_name, replace_words
 from .protocol import PlaudError, decrypt_recording, load_private_key
@@ -36,7 +37,9 @@ class App:
         "summarize", "choose_summary", "delete_summary", "mindmap", "ask", "clear_chat",
         "write_summary", "save_style", "delete_style", "find_actions", "save_action", "delete_action",
         "add_files", "make_backup", "export_word",
-    }  # fmt: skip
+        "lock", "unlock", "recover", "prepare_password", "protect", "unprotect", "change_password",
+    }
+    WHILE_LOCKED = {"state", "lock", "unlock", "recover", "choose_root"}  # fmt: skip
 
     def __init__(self) -> None:
         self.window = None
@@ -49,6 +52,10 @@ class App:
         except PlaudError:  # bijvoorbeeld een losgekoppelde schijf
             self.settings.set("root", None)
             self.library = Library(self.settings.root)
+        self.locked = self.library.vault.active
+        self._new_password: tuple[str, str] | None = None
+        self._wrong, self._wait_until = 0, 0.0
+        self._guess_lock = threading.Lock()
         self.keys = storage.load_keys()
         self.transcriber = Transcriber()
         self._sync_lock = threading.Lock()
@@ -76,6 +83,8 @@ class App:
         try:
             if action not in self.ACTIONS:
                 raise PlaudError("Onbekende actie.")
+            if self.locked and action not in self.WHILE_LOCKED:
+                raise vault.Locked("Syncer is vergrendeld.")
             return {"value": getattr(self, action)(*(args or []))}
         except PlaudError as e:
             return {"error": str(e)}
@@ -87,11 +96,16 @@ class App:
 
     def state(self) -> dict:
         with self.library.lock:
+            if self.locked:
+                return {"locked": True, "theme": self.settings.get("theme"), "root": str(self.library.root)}
             active = self.library.transcribing
             current = self.library.relative(active) if active else None
             thinking = self.library.thinking
             return {
                 **self.library.snapshot(),
+                "locked": False,
+                "protected": self.library.vault.active,
+                "autolock": self.settings.get("autolock"),
                 "linked": bool(self.keys),
                 "root": str(self.library.root),
                 "cloud": any(c in str(self.library.root).lower() for c in CLOUD_FOLDERS),
@@ -121,7 +135,8 @@ class App:
 
     def set_option(self, name: str, value: str) -> None:
         allowed = {"language": ("nl", "en", "de", "fr", "auto"), "quality": ("max", "best", "fast"),
-                   "theme": ("dark", "light", "system"), "speed": ("1", "1.25", "1.5", "2")}  # fmt: skip
+                   "theme": ("dark", "light", "system"), "speed": ("1", "1.25", "1.5", "2"),
+                   "autolock": ("5", "15", "60", "0")}  # fmt: skip
         if value not in allowed.get(name, ()):
             raise PlaudError("Onbekende instelling.")
         self.settings.set(name, value)
@@ -129,15 +144,123 @@ class App:
     def choose_root(self) -> bool:
         import webview
 
+        if self._job["busy"]:
+            raise PlaudError("Wacht tot de huidige taak klaar is.")
         chosen = self.window.create_file_dialog(
             webview.FileDialog.FOLDER, directory=str(self.library.root)
         )
         if not chosen:
             return False
-        self.library.open(Path(chosen[0]))
+        with self.library.lock:
+            self.library.open(Path(chosen[0]))
+            self.locked = self.library.vault.active  # bijvoorbeeld een teruggezette back-up
         self.settings.set("root", str(self.library.root))
         self._wake.set()
         return True
+
+    # --- wachtwoord ----------------------------------------------------------------------------
+
+    def prepare_password(self, password: str) -> str:
+        """Geeft de herstelcode. Er verandert pas iets als de gebruiker laat zien dat hij die heeft."""
+        if self.library.vault.active:
+            raise PlaudError("Er is al een wachtwoord.")
+        vault.check_new(password)
+        self._new_password = (password, vault.new_code())
+        return self._new_password[1]
+
+    def protect(self, last_part: str) -> None:
+        if not self._new_password:
+            raise PlaudError("Kies eerst een wachtwoord.")
+        password, code = self._new_password
+        if vault._code(last_part) != vault._code(code)[-4:]:
+            raise PlaudError("Dat zijn niet de laatste vier tekens van de herstelcode. Er is nog niets veranderd.")
+
+        def work() -> str:
+            with self.library.lock:
+                self.library.vault.create(password, code)
+            self._new_password = None
+            self.library.convert(True, lambda done: self._job.update(progress=done))
+            return "Alles is versleuteld"
+
+        self._start_job("Opnames versleutelen…", work)
+
+    def _guess(self, secret: str, recovery: bool = False) -> bytes:
+        """Controleert een wachtwoord; na vijf missers moet je steeds even wachten."""
+        with self._guess_lock:
+            left = self._wait_until - time.monotonic()
+            if left > 0:
+                raise PlaudError(f"Te vaak geprobeerd. Wacht nog {int(left) + 1} seconden.")
+            master = self.library.vault.check(secret, recovery)
+            if not master:
+                self._wrong += 1
+                if self._wrong >= 5:
+                    self._wait_until = time.monotonic() + 30
+                raise PlaudError("De herstelcode klopt niet." if recovery else "Het wachtwoord klopt niet.")
+            self._wrong = 0
+            return master
+
+    def unlock(self, password: str) -> None:
+        self._open_vault(password, False)
+
+    def recover(self, code: str, password: str) -> None:
+        """Wachtwoord vergeten: met de herstelcode een nieuw wachtwoord kiezen."""
+        vault.check_new(password)
+        self._open_vault(code, True)
+        self.library.vault.set_password(password)
+
+    def _open_vault(self, secret: str, recovery: bool) -> None:
+        if not self.library.vault.active:
+            return
+        master = self._guess(secret, recovery)
+        with self.library.lock:
+            self.library.vault.use(master)
+            self.library._details.clear()
+            self.locked = False
+        self._wake.set()
+        # Wat in Verkenner is toegevoegd, of door een onderbreking nog leesbaar was, alsnog versleutelen.
+        if not self._job["busy"] and not self.library.all_sealed():
+            self._start_job("Opnames versleutelen…", self._seal_rest)
+
+    def _seal_rest(self) -> str:
+        self.library.convert(True, lambda done: self._job.update(progress=done))
+        return "Alles is versleuteld"
+
+    def lock(self) -> None:
+        """Het scherm gaat meteen dicht; de sleutel verdwijnt zodra lopend werk is opgeslagen."""
+        if not self.library.vault.active or self.locked:
+            return
+        self.locked = True
+        threading.Thread(target=self._forget_key, daemon=True).start()
+
+    def _forget_key(self) -> None:
+        while self.locked:
+            with self.library.lock:
+                if not any(job["busy"] for job in (self._sync, self._text, self._job, self._ai)):
+                    if self.locked:
+                        self.library.vault.close()
+                        self.library._details.clear()
+                        self._folder_chats.clear()
+                    return
+            time.sleep(0.5)
+
+    def change_password(self, old: str, new: str) -> None:
+        vault.check_new(new)
+        self._guess(old)
+        self.library.vault.set_password(new)
+
+    def unprotect(self, password: str) -> None:
+        self._guess(password)
+
+        def work() -> str:
+            self.library.convert(False, lambda done: self._job.update(progress=done))
+            with self.library.lock:  # wat intussen is bijgekomen, en dan pas de sleutel weg
+                self.library.convert(False, lambda done: None)
+                if not self.library.all_readable():
+                    raise PlaudError("Nog niet alles is leesbaar. Probeer het opnieuw.")
+                self.library.vault.remove()
+            return "Het wachtwoord is uitgezet"
+
+        self._start_job("Opnames weer leesbaar maken…", work)
 
     def reveal(self, relative: str = "") -> None:
         path = self.library.path(relative)
@@ -401,20 +524,16 @@ class App:
 
         def work() -> str:
             problems = []
-            parts = storage.app_dir() / "parts"
-            parts.mkdir(exist_ok=True)
-            part = parts / "toevoegen.ogg"
             for number, source in enumerate(sources, 1):
                 self._job["message"] = f"Bestand {number} van {len(sources)} toevoegen…"
                 try:
                     recorded = source.stat().st_mtime
-                    files.to_ogg(source, part, lambda done: self._job.update(progress=done))
-                    self.library.add(part.read_bytes(), recorded, clean_name(source.stem), folder or INBOX)
+                    made = io.BytesIO()  # niet via de schijf: daar zou het leesbaar achterblijven
+                    files.to_ogg(source, made, lambda done: self._job.update(progress=done))
+                    self.library.add(made.getvalue(), recorded, clean_name(source.stem), folder or INBOX)
                 except (PlaudError, OSError) as e:
                     log.warning("toevoegen mislukt: %r", e)
                     problems.append(str(e) if isinstance(e, PlaudError) else f"“{source.name}” is niet leesbaar.")
-                finally:
-                    part.unlink(missing_ok=True)
                 self._wake.set()
             if problems:
                 raise PlaudError(f"{len(problems)} van {len(sources)} niet toegevoegd: {problems[0]}")
@@ -705,22 +824,24 @@ class App:
     def transcribe_next(self) -> bool:
         with self.library.lock:
             try:
-                path = self.library.pending(self._failed)
+                path = None if self.locked else self.library.pending(self._failed)
             except OSError:
                 path = None
             self.library.transcribing = path
-            count = self.library.details(self.library.relative(path))["count"] if path else None
-        if path is None:
-            return False
+            if path is None:
+                return False
+            self._text.update(busy=True, message="Transcriberen…", progress=None, error=None)
 
         def status(message: str, progress: float | None) -> None:
             self._text.update(message=message, progress=progress)
 
-        self._text.update(busy=True, message="Transcriberen…", progress=None, error=None)
         try:
+            with self.library.lock:
+                count = self.library.details(self.library.relative(path))["count"]
+                audio = io.BytesIO(self.library.read(path))
             words = self.settings.get("words")
             lines = self.transcriber.transcribe(
-                path, self.settings.get("language"), self.settings.get("quality"), status,
+                audio, self.settings.get("language"), self.settings.get("quality"), status,
                 vaktermen.hints(words), count,
             )  # fmt: skip
             for line in lines:

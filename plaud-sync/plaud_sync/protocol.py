@@ -229,14 +229,17 @@ def valid_ogg_length(data: bytes) -> int:
 
 
 def ogg_duration(path) -> float | None:
-    """Duur in seconden, uit de laatste Ogg-pagina. Leest alleen het einde van het bestand."""
+    """Duur in seconden van een bestand, uit de laatste Ogg-pagina. Leest alleen het einde."""
     try:
         with open(path, "rb") as f:
             f.seek(0, 2)
             f.seek(max(0, f.tell() - 2 * MAX_OGG_PAGE))
-            tail = f.read()
+            return tail_duration(f.read())
     except OSError:
         return None
+
+
+def tail_duration(tail: bytes) -> float | None:
     at = tail.rfind(b"OggS")
     if at < 0 or at + 14 > len(tail):
         return None

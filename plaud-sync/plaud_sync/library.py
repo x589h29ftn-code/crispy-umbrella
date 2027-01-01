@@ -4,6 +4,7 @@ Naast elke opname (.ogg) staan bestanden met dezelfde naam:
   .txt   het transcript, regels als "[00:01:14] Spreker 1: tekst"
   .md    de gekozen samenvatting
   .json  labels, sprekers, alle samenvattingen, acties, mindmap en vragen
+Met een wachtwoord is de inhoud van die bestanden versleuteld (zie vault.py); namen blijven leesbaar.
 Wat je in Verkenner verplaatst of hernoemt, klopt dus vanzelf ook in het programma.
 """
 
@@ -16,12 +17,14 @@ import threading
 import time
 from pathlib import Path
 
-from .protocol import PlaudError, ogg_duration
+from .protocol import MAX_OGG_PAGE, PlaudError, ogg_duration, tail_duration
 from .storage import write_atomic
+from .vault import HEAD, Locked, Vault, is_sealed, sealed_duration
 
 INBOX = "Nieuw"
 COMPANIONS = (".txt", ".md", ".json")  # verhuizen altijd mee met de opname
 _LINE = re.compile(r"^\[(\d+:\d\d:\d\d)\] ?(.*)$")
+_OWN = re.compile(r"^(.+) - eigen versie \d+$")
 _RESERVED = re.compile(r"(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?", re.IGNORECASE)
 
 
@@ -70,6 +73,8 @@ class Library:
             except OSError as e:
                 raise PlaudError(f"De map {root} is niet bruikbaar.") from e
             self.root = root.resolve()
+            self.vault = Vault(self.root)
+            self._details.clear()
             # Waar nu aan gewerkt wordt; blijft kloppen als je de opname intussen verplaatst.
             self.transcribing: Path | None = None
             self.thinking: Path | None = None
@@ -96,6 +101,81 @@ class Library:
             raise PlaudError("Deze map bestaat niet meer.")
         return path
 
+    # --- bestanden, versleuteld of niet ------------------------------------------------------
+
+    def read(self, path: Path) -> bytes:
+        return self.vault.open(path.read_bytes())
+
+    def _read_text(self, path: Path) -> str:
+        return self.read(path).decode("utf-8-sig", errors="replace")
+
+    def _write(self, path: Path, data: bytes, duration: float | None = None) -> None:
+        write_atomic(path, self.vault.seal(data, duration))
+
+    @staticmethod
+    def _duration(path: Path) -> float | None:
+        try:
+            with open(path, "rb") as f:
+                head = f.read(HEAD)
+        except OSError:
+            return None
+        return sealed_duration(head) if is_sealed(head) and len(head) == HEAD else ogg_duration(path)
+
+    def _belongings(self) -> list[Path]:
+        """Alles wat bij een opname hoort. Andere bestanden in de map laten we met rust."""
+        found = []
+        for folder, files in self._walk():
+            stems = {Path(name).stem for name in files if name.lower().endswith(".ogg")}
+            for name in files:
+                path = folder / name
+                own = _OWN.match(path.stem) if path.suffix == ".md" else None
+                if path.suffix.lower() in (".ogg", *COMPANIONS) and (path.stem in stems or own and own[1] in stems):
+                    found.append(path)
+        return found
+
+    def convert(self, seal: bool, progress) -> int:
+        """Versleutelt alles wat nog leesbaar is, of maakt alles weer leesbaar. Mag onderbroken worden."""
+        changed, damaged = 0, []
+        files = self._belongings()
+        for number, path in enumerate(files, 1):
+            with self.lock:
+                try:
+                    with open(path, "rb") as f:
+                        sealed = is_sealed(f.read(HEAD))
+                    if sealed != seal:
+                        stat, data = path.stat(), self.read(path)
+                        if seal:
+                            duration = tail_duration(data[-2 * MAX_OGG_PAGE :]) if path.suffix.lower() == ".ogg" else None
+                            data = self.vault.seal(data, duration)
+                        write_atomic(path, data)
+                        os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))  # de datum van het gesprek
+                        changed += 1
+                except FileNotFoundError:
+                    pass  # intussen verplaatst; volgende keer
+                except Locked:
+                    raise
+                except PlaudError:  # één kapot bestand houdt de rest niet tegen
+                    damaged.append(path.name)
+                except OSError as e:
+                    raise _busy("Versleutelen" if seal else "Ontsleutelen") from e
+            progress(number / len(files))
+        if damaged:
+            raise PlaudError(f"{len(damaged)} bestand(en) zijn beschadigd, zoals “{damaged[0]}”. De rest is gelukt.")
+        return changed
+
+    def _sealed(self) -> set[bool]:
+        found = set()
+        for path in self._belongings():
+            with open(path, "rb") as f:
+                found.add(is_sealed(f.read(HEAD)))
+        return found
+
+    def all_readable(self) -> bool:
+        return True not in self._sealed()
+
+    def all_sealed(self) -> bool:
+        return False not in self._sealed()
+
     # --- lezen ---------------------------------------------------------------------------
 
     def _walk(self):
@@ -119,7 +199,7 @@ class Library:
                         continue
                     key = (path, stat.st_size, stat.st_mtime_ns)
                     if key not in self._durations:
-                        self._durations[key] = ogg_duration(path)
+                        self._durations[key] = self._duration(path)
                     details, revision = self._details_of(path)
                     recordings.append(
                         {
@@ -154,10 +234,12 @@ class Library:
                 stamps.append(None)
         cached = self._details.get(path)
         if cached is None or cached[0] != stamps[1]:
-            stored = {}
+            stored, problem = {}, None
             if stamps[1]:
                 try:
-                    stored = json.loads(path.with_suffix(".json").read_text("utf-8"))
+                    stored = json.loads(self.read(path.with_suffix(".json")))
+                except PlaudError as e:
+                    problem = e  # wel tonen, maar nooit overschrijven
                 except (OSError, ValueError):
                     pass
             details = {"tags": [], "speakers": [], "sensitive": False, "allowed": False,
@@ -167,12 +249,16 @@ class Library:
                     value = stored.get(name)
                     if default is None or isinstance(value, type(default)):
                         details[name] = value
-            self._details[path] = cached = (stamps[1], details)
+            self._details[path] = cached = (stamps[1], details, problem)
         return cached[1], repr(stamps)
 
     def details(self, relative: str) -> dict:
         with self.lock:
-            return json.loads(json.dumps(self._details_of(self._recording(relative))[0]))
+            path = self._recording(relative)
+            details = self._details_of(path)[0]
+            if problem := self._details[path][2]:
+                raise PlaudError(str(problem))
+            return json.loads(json.dumps(details))
 
     def change(self, relative: str, edit) -> None:
         """Past de gegevens bij een opname aan en houdt de .md gelijk met de gekozen samenvatting."""
@@ -180,20 +266,20 @@ class Library:
             path, details = self._recording(relative), self.details(relative)
             before = self._chosen_text(details)
             edit(details)
-            write_atomic(path.with_suffix(".json"), json.dumps(details, ensure_ascii=False, indent=1).encode())
+            self._write(path.with_suffix(".json"), json.dumps(details, ensure_ascii=False, indent=1).encode())
             after = self._chosen_text(details)
             if after != before:
                 self._write_summary(path.with_suffix(".md"), before, after)
 
     def _write_summary(self, file: Path, before: str | None, after: str | None) -> None:
-        if file.exists() and file.read_text("utf-8-sig", errors="replace") != before:
+        if file.exists() and self._read_text(file) != before:
             # Zelf aangepast, bijvoorbeeld in Word of Kladblok: dat werk overschrijven we niet.
             number = 1
             while (kept := file.with_name(f"{file.stem} - eigen versie {number}.md")).exists():
                 number += 1
             file.rename(kept)
         if after:
-            write_atomic(file, after.encode("utf-8-sig"))
+            self._write(file, after.encode("utf-8-sig"))
         else:
             file.unlink(missing_ok=True)
 
@@ -209,7 +295,7 @@ class Library:
 
     def transcript(self, relative: str) -> str | None:
         try:
-            return self._recording(relative).with_suffix(".txt").read_text("utf-8-sig", errors="replace")
+            return self._read_text(self._recording(relative).with_suffix(".txt"))
         except FileNotFoundError:
             return None
 
@@ -236,7 +322,7 @@ class Library:
             for line in lines
         )
         # Met BOM, zodat ook Word en oudere Windows-programma's de tekens goed lezen.
-        write_atomic(path.with_suffix(".txt"), text.encode("utf-8-sig"))
+        self._write(path.with_suffix(".txt"), text.encode("utf-8-sig"))
 
     def _save_lines(self, relative: str, lines: list[dict]) -> None:
         names = list(dict.fromkeys(line["speaker"] for line in lines if line["speaker"]))
@@ -283,7 +369,7 @@ class Library:
                 raise _busy("Opnieuw transcriberen") from e
 
     def audio(self, relative: str) -> bytes:
-        return self._recording(relative).read_bytes()
+        return self.read(self._recording(relative))
 
     def search(self, query: str) -> list[str]:
         """Opnames met alle zoekwoorden in naam, labels, transcript of samenvattingen."""
@@ -296,7 +382,11 @@ class Library:
                     continue
                 relative = self.relative(path)
                 details = self._details_of(path)[0]
-                parts = [relative, self.transcript(relative) or "", *details["tags"]]
+                try:
+                    transcript = self.transcript(relative) or ""
+                except PlaudError:
+                    transcript = ""
+                parts = [relative, transcript, *details["tags"]]
                 parts += [s["text"] for s in details["summaries"]] + [a["text"] for a in details["actions"]]
                 text = "\n".join(parts).lower()
                 if all(word in text for word in words):
@@ -331,7 +421,7 @@ class Library:
                 folder = self.root / INBOX
                 folder.mkdir(parents=True, exist_ok=True)
             path = self._free(folder, name or time.strftime("%Y-%m-%d %H.%M", time.localtime(started)))
-            write_atomic(path, audio)
+            self._write(path, audio, tail_duration(audio[-2 * MAX_OGG_PAGE :]))
             os.utime(path, (started, started))
             return path
 

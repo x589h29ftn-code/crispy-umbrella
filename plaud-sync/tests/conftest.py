@@ -10,6 +10,7 @@ def keys():
 @pytest.fixture(autouse=True)
 def home(tmp_path, monkeypatch):
     monkeypatch.setenv("PLAUD_SYNC_HOME", str(tmp_path / "app"))
+    monkeypatch.setattr("plaud_sync.vault.COST", 2**10)  # anders duurt elke test seconden
     monkeypatch.setattr("pathlib.Path.home", lambda: tmp_path / "home")
     return tmp_path
 

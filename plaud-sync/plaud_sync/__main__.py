@@ -48,7 +48,7 @@ def main() -> None:
     app = App()
     html = (Path(__file__).parent / "ui.html").read_text("utf-8")
     app.window = webview.create_window(
-        "Plaud Sync", html=html, js_api=Bridge(app), width=1180, height=760, min_size=(860, 560)
+        "Syncer", html=html, js_api=Bridge(app), width=1180, height=760, min_size=(860, 560)
     )
     webview.start(app.start, private_mode=True)
 

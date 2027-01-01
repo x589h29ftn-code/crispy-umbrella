@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'unsafe-eval'; media-src blob:; img-src data:">
-<title>Plaud Sync</title>
+<title>Syncer</title>
 <style>
 :root { color-scheme: light dark;
   --bg: light-dark(#fff, #262524); --side: light-dark(#f1f0ef, #302d2b); --bar: light-dark(#f7f6f5, #2e2c2a); --card: light-dark(#f4f3f2, #3a3836);
@@ -65,6 +65,8 @@ nav { padding: 12px 10px; border-right: 1px solid var(--line); display: flex; fl
 #composer { display: flex; gap: 8px; padding: 10px 20px; border-top: 1px solid var(--line); } #composer textarea { flex: 1; resize: none; height: 38px; padding: 8px 11px; }
 .action { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 11px; align-items: start; padding: 9px 4px; border-bottom: 1px solid var(--line); } .action input { width: 17px; height: 17px; margin-top: 2px; accent-color: var(--accent); } .action .what { border: 0; background: none; padding: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; } .action.done .what { text-decoration: line-through; color: var(--dim); } .action .late { color: var(--bad); font-weight: 600; } .action .symbol { padding: 3px 5px; } .action .from { border: 0; background: none; padding: 0; color: var(--link); font-size: 12px; max-width: 100%; }
 dialog.wide { width: 760px; } dialog.wide textarea { height: 50vh; } .fields { display: grid; gap: 10px; } .check { display: flex; gap: 9px; align-items: center; } .check input { width: 17px; height: 17px; accent-color: var(--accent); }
+#lock { position: fixed; inset: 0; z-index: 5; background: var(--bg); display: grid; place-content: center; justify-items: center; gap: 12px; text-align: center; } #lock .icon { width: 34px; height: 34px; color: var(--dim); } #lock form { display: grid; gap: 10px; width: 300px; } #lock input { padding: 8px 11px; text-align: center; } #lock .error { min-height: 21px; max-width: 380px; }
+.code { font: 600 19px/1.7 Consolas, monospace; text-align: center; letter-spacing: 1px; background: var(--card); border: 1px solid var(--line); border-radius: 9px; padding: 9px; user-select: text; }
 .files button { display: flex; width: 100%; gap: 12px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; padding: 9px 4px; text-align: left; align-items: center; } .files button:hover { background: var(--card); }
 
 .map { display: inline-flex; align-items: center; padding: 10px; } .map .kids { display: grid; gap: 7px; margin-left: 20px; padding-left: 0; } .map .node { display: flex; align-items: center; position: relative; }
@@ -100,8 +102,16 @@ dialog { margin: auto; border: 1px solid var(--line); border-radius: 12px; backg
 <symbol id="i-pen" viewBox="0 0 24 24"><path d="M5 19l1-4L16.500 4.500l3 3L9 18z"/></symbol>
 </defs></svg>
 
+<div id="lock" hidden>
+  <svg class="icon"><use href="#i-lock"/></svg>
+  <h2>Syncer is vergrendeld</h2>
+  <form><input type="password" id="password" aria-label="Wachtwoord of pincode" placeholder="Wachtwoord of pincode" autocomplete="off"><button class="primary">Ontgrendelen</button></form>
+  <div id="lock-error" class="error" role="alert"></div>
+  <div class="row"><button id="forgot" class="plain small dim">Wachtwoord vergeten?</button><button id="lock-root" class="plain small dim">Andere map openen</button></div>
+</div>
+
 <aside aria-label="Mappen en opnames">
-  <div class="brand"><h1>Plaud Sync</h1><span id="battery" class="dim small"></span></div>
+  <div class="brand"><h1>Syncer</h1><button id="lock-now" class="symbol" title="Nu vergrendelen" aria-label="Nu vergrendelen" hidden><svg class="icon"><use href="#i-lock"/></svg></button><span id="battery" class="dim small"></span></div>
   <div class="fetch"><button id="sync" class="primary">Synchroniseren</button><button id="import" class="symbol" title="Geluidsbestand toevoegen" aria-label="Geluidsbestand toevoegen"><svg class="icon"><use href="#i-file"/></svg></button></div>
   <div class="heading"><span id="tree-title">Mappen</span><button id="new-folder" class="symbol" title="Nieuwe map" aria-label="Nieuwe map"><svg class="icon"><use href="#i-plus"/></svg></button></div>
   <div id="tree"></div>
@@ -169,6 +179,9 @@ dialog { margin: auto; border: 1px solid var(--line); border-radius: 12px; backg
     <select data-option="language" aria-label="Taal"><option value="nl">Nederlands</option><option value="en">Engels</option><option value="de">Duits</option><option value="fr">Frans</option><option value="auto">Taal herkennen</option></select>
     <select data-option="quality" aria-label="Kwaliteit"><option value="max">Maximaal (langzaamst, 3,1 GB)</option><option value="best">Hoog (aanbevolen, 1,6 GB)</option><option value="fast">Snel, minder nauwkeurig (0,5 GB)</option></select><span id="models" class="dim small"></span></div></div>
   <div class="set"><b>Uiterlijk</b><div><select data-option="theme" aria-label="Uiterlijk"><option value="dark">Donker</option><option value="light">Licht</option><option value="system">Zoals Windows</option></select></div></div>
+  <div class="set"><b>Wachtwoord</b><div><span id="guard-state" class="dim"></span>
+    <div class="row" style="margin-top:8px"><button type="button" id="guard-on" class="primary">Wachtwoord instellen</button><button type="button" id="guard-change">Wijzigen</button><button type="button" id="guard-off" class="danger">Uitzetten</button>
+    <select data-option="autolock" aria-label="Automatisch vergrendelen"><option value="5">Vergrendelen na 5 minuten</option><option value="15">Vergrendelen na 15 minuten</option><option value="60">Vergrendelen na een uur</option><option value="0">Niet vanzelf vergrendelen</option></select></div></div></div>
   <div class="set"><b>Opnames staan in</b><div><span id="root" style="overflow-wrap:anywhere"></span><div class="row" style="margin-top:8px"><button type="button" id="choose-root">Andere map kiezen</button></div></div></div>
   <div class="set"><b>Back-up</b><div><span id="backup-state" class="dim"></span><div class="row" style="margin-top:8px"><button type="button" id="backup">Back-up maken</button></div></div></div>
   <div class="set"><b>Recorder</b><div class="row"><button type="button" id="unlink" class="danger">Ontkoppelen</button><span id="no-recorder" class="dim">Nog niet gekoppeld</span></div></div>
@@ -187,7 +200,7 @@ async function call(action, ...args) {
   if (reply.error) throw new Error(reply.error);
   return reply.value;
 }
-const oops = e => ask({title: 'Dat lukte niet', text: e.message, ok: 'Oké', only: true});
+const oops = e => state?.locked ? null : ask({title: 'Dat lukte niet', text: e.message, ok: 'Oké', only: true});
 async function run(action, ...args) {  // voert uit, ververst het scherm en toont een eventuele fout
   try { const value = await call(action, ...args); await refresh(); return value; }
   catch (e) { await refresh().catch(() => {}); await oops(e); }
@@ -227,7 +240,45 @@ function chip(name, ...extra) { const node = el('span', {className: 'tag', textC
 async function refresh() {
   const next = await call('state'), text = JSON.stringify(next);
   if (text === seen) return;
-  seen = text; state = next; render();
+  seen = text;
+  if (next.locked) return showLock(next);
+  const was = state?.locked; state = next; $('lock').hidden = true;
+  if (was) { active = Date.now(); for (const part of document.querySelectorAll('[inert]')) part.inert = false; }
+  render();
+}
+let active = Date.now(), saving = null;  // laatste keer dat er iets werd gedaan
+for (const e of ['pointerdown', 'pointermove', 'keydown', 'wheel']) window.addEventListener(e, () => active = Date.now(), {capture: true, passive: true});
+function showLock(next) {  // haalt ook alles van het scherm wat eronder stond
+  state = next; document.documentElement.dataset.theme = next.theme;
+  for (const d of document.querySelectorAll('dialog[open]')) d.close('');
+  $('audio').pause(); URL.revokeObjectURL($('audio').src); $('audio').removeAttribute('src'); $('audio').load();
+  for (const part of document.querySelectorAll('aside, #bar, main, footer')) part.inert = true;
+  sound = null; selected = []; detail = null; hits = null; drawn = ''; folder = ALL; filter = new Set(); revealed = null;
+  for (const id of ['tree', 'content', 'chips', 'controls', 'facts', 'bar-title', 'move', 'known-tags']) $(id).replaceChildren();
+  $('tags').lastElementChild.replaceChildren(); $('title').dataset.for = $('title').value = $('search').value = $('password').value = field.value = $('words').value = '';
+  $('lock-error').textContent = ''; $('lock').hidden = false; $('password').focus();
+}
+async function lockNow() {
+  if ($('settings').open) { $('settings').close(); await new Promise(done => setTimeout(done)); await saving; }
+  await call('lock'); await refresh();
+}
+function secret(label) { return el('input', {type: 'password', placeholder: label, 'aria-label': label, autocomplete: 'off'}); }
+async function newPassword(title, first, last) {  // vraagt twee keer hetzelfde; blijft open tot het klopt
+  for (let problem = ''; ;) {
+    const one = secret('Nieuw wachtwoord of pincode'), two = secret('Nog een keer'), before = first && (first === 'code' ? el('input', {placeholder: 'Herstelcode', 'aria-label': 'Herstelcode', autocomplete: 'off', spellcheck: false}) : secret('Huidig wachtwoord'));
+    if (!await dialog(title, problem || 'Minstens 8 tekens; alleen cijfers mag ook. Een zin van een paar woorden is het sterkst.', el('div', {className: 'fields'}, before, one, two), 'Verder')) return false;
+    if (one.value !== two.value) { problem = 'De twee wachtwoorden zijn niet hetzelfde.'; continue; }
+    try { await last(one.value, before?.value); return true; } catch (e) { problem = e.message; }
+  }
+}
+async function guardOn() {
+  let code;
+  if (!await newPassword('Wachtwoord instellen', null, async password => { code = await call('prepare_password', password); })) return;
+  for (let problem = ''; ;) {
+    const end = el('input', {maxLength: 4, placeholder: 'Laatste 4 tekens', 'aria-label': 'Laatste 4 tekens van de herstelcode', autocomplete: 'off', spellcheck: false});
+    if (!await dialog('Schrijf deze herstelcode op', 'Ben je je wachtwoord kwijt, dan kom je alleen hiermee nog bij je opnames. Niemand kan hem opnieuw voor je maken. Bewaar hem op papier, niet op deze pc.', el('div', {className: 'fields'}, el('div', {className: 'code', textContent: code}), problem && el('span', {className: 'error', textContent: problem}), end), 'Versleutelen')) return;
+    try { await call('protect', end.value); await refresh(); return; } catch (e) { problem = e.message; }
+  }
 }
 function render() {
   if (folder !== ALL && !state.folders.includes(folder)) folder = ALL;
@@ -628,6 +679,10 @@ function renderJobs() {
 }
 function renderSettings() {
   $('root').textContent = state.root;
+  $('lock-now').hidden = $('guard-change').hidden = $('guard-off').hidden = !state.protected; $('guard-on').hidden = state.protected;
+  document.querySelector('[data-option=autolock]').hidden = !state.protected;
+  $('guard-on').disabled = $('guard-off').disabled = state.job.busy;
+  $('guard-state').textContent = state.protected ? 'Je opnames, transcripten en samenvattingen zijn versleuteld. Alleen Syncer kan ze openen.' : 'Nog niet ingesteld: iedereen die bij deze pc kan, kan je opnames lezen. Met een wachtwoord of pincode worden ze versleuteld.';
   $('backup-state').textContent = state.backup ? `Laatste: ${date(state.backup.time)} in ${state.backup.path}` : 'Nog geen back-up gemaakt. Kies bijvoorbeeld een USB-schijf of een netwerkmap.';
   $('audio').defaultPlaybackRate = $('audio').playbackRate = +state.speed;
   for (const s of document.querySelectorAll('[data-option]')) s.value = state[s.dataset.option];
@@ -647,8 +702,23 @@ function openSettings() {
   $('words').value = Object.entries(state.words).map(([a, b]) => a === b ? a : `${a} = ${b}`).join('\n');
   $('settings').showModal(); call('check_claude').then(refresh).catch(() => {});
 }
-$('settings').onclose = () => { const text = $('words').value; if (text !== Object.entries(state.words).map(([a, b]) => a === b ? a : `${a} = ${b}`).join('\n')) run('set_words', text); };
-window.onfocus = () => { if (state && $('settings').open && !state.claude.linked) call('check_claude').then(refresh).catch(() => {}); };
+$('settings').onclose = () => { if (state.locked) return; const text = $('words').value; if (text !== Object.entries(state.words).map(([a, b]) => a === b ? a : `${a} = ${b}`).join('\n')) saving = run('set_words', text); };
+$('lock').querySelector('form').onsubmit = async e => {
+  e.preventDefault();
+  const button = e.target.lastElementChild, value = $('password').value;
+  if (!value || button.disabled) return;
+  button.disabled = true; $('lock-error').textContent = 'Even controleren…';
+  try { await call('unlock', value); $('password').value = ''; await refresh(); }
+  catch (problem) { $('lock-error').textContent = problem.message; $('password').select(); }
+  finally { button.disabled = false; }
+};
+$('forgot').onclick = async () => { if (await newPassword('Nieuw wachtwoord kiezen', 'code', (password, code) => call('recover', code, password))) refresh(); };
+$('lock-root').onclick = async () => { try { if (await call('choose_root')) await refresh(); } catch (e) { $('lock-error').textContent = e.message; } };
+$('lock-now').onclick = lockNow;
+$('guard-on').onclick = guardOn;
+$('guard-change').onclick = async () => { if (await newPassword('Wachtwoord wijzigen', 'old', (password, old) => call('change_password', old, password))) ask({title: 'Je wachtwoord is gewijzigd', text: 'Je herstelcode blijft hetzelfde.', ok: 'Oké', only: true}); };
+$('guard-off').onclick = async () => { const now = secret('Huidig wachtwoord'); if (await dialog('Wachtwoord uitzetten?', 'Alle opnames en teksten worden weer gewone, leesbare bestanden.', now, 'Uitzetten', {danger: true})) run('unprotect', now.value); };
+window.onfocus = () => { if (state && !state.locked && $('settings').open && !state.claude.linked) call('check_claude').then(refresh).catch(() => {}); };
 
 $('sync').onclick = () => { askedKey = false; run('sync'); };
 $('link').onclick = async () => { $('link').disabled = true; await run('link'); $('link').disabled = false; };
@@ -695,7 +765,7 @@ $('trash').onclick = async () => {
 };
 $('stop').onclick = () => run('stop_claude');
 $('options').onclick = openSettings;
-$('choose-root').onclick = $('cloud-fix').onclick = async () => { $('settings').close(); if (await run('choose_root')) show(ALL); render(); };
+$('choose-root').onclick = $('cloud-fix').onclick = async () => { $('settings').close(); const was = state.protected; if (!await run('choose_root') || state.locked) return; show(ALL); render(); if (was && !state.protected) ask({title: 'Deze map heeft geen wachtwoord', text: 'Opnames die je hier bewaart zijn leesbaar. Stel bij Instellingen ook voor deze map een wachtwoord in.', ok: 'Oké', only: true}); };
 $('unlink').onclick = async () => { $('settings').close(); if (await ask({title: 'Recorder ontkoppelen?', text: 'De sleutel wordt van deze pc verwijderd. Je opnames blijven staan. Om weer te synchroniseren log je opnieuw in.', ok: 'Ontkoppelen', danger: true})) run('unlink'); };
 for (const s of document.querySelectorAll('[data-option]')) s.onchange = () => run('set_option', s.dataset.option, s.value);
 const field = $('composer').querySelector('textarea');
@@ -717,7 +787,10 @@ $('audio').ontimeupdate = highlight;
 
 async function begin() {
   await refresh();
-  setInterval(() => paused || refresh().catch(() => {}), 1000);
+  setInterval(() => {
+    if (state?.protected && +state.autolock && $('audio').paused && Date.now() - active > state.autolock * 60000) lockNow().catch(() => {});
+    else if (!paused) refresh().catch(() => {});
+  }, 1000);
 }
 if (window.pywebview?.api?.call) begin(); else window.addEventListener('pywebviewready', begin);
 </script>

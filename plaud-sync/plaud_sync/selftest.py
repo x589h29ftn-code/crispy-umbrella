@@ -1,4 +1,4 @@
-"""Controle van het gebouwde Windows-programma: PlaudSync.exe --zelftest <uitslag.txt> <spraak.wav>
+"""Controle van het gebouwde Windows-programma: Syncer.exe --zelftest <uitslag.txt> <spraak.wav>
 
 Draait bij elke build. Controleert wat alleen in de echte .exe te zien is: de sleutelkluis, het
 Bluetooth-onderdeel, de spraak- en sprekerherkenning, Claude Code, het venster en de inlogcode.
@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import http.server
+import io
 import os
 import threading
 import time
@@ -52,7 +53,7 @@ def _check_speech(source: Path) -> str:
     from . import sound, vaktermen
 
     level, sound.level = sound.level, lambda samples: samples
-    plain = app.transcriber.transcribe(target, "en", quality, lambda *_: None, vaktermen.hints(app.settings.get("words")))
+    plain = app.transcriber.transcribe(io.BytesIO(app.library.audio("Nieuw/test.ogg")), "en", quality, lambda *_: None, vaktermen.hints(app.settings.get("words")))
     sound.level = level
     text += "\n      zonder harder zetten: " + " ".join(line["text"] for line in plain)
     from faster_whisper.audio import decode_audio
@@ -82,6 +83,32 @@ def _check_claude() -> str:
         assert "niet (meer) ingelogd" in str(e), str(e)
         return "gevonden, nog niet ingelogd"
     raise AssertionError("antwoord zonder inlog")
+
+
+def _check_password() -> str:
+    """Zelfde programma, nu met wachtwoord: de bestanden zijn onleesbaar en na ontgrendelen weer terug."""
+    from .app import App
+
+    app = App()
+    text, audio = app.library.transcript("Nieuw/test.ogg"), app.library.audio("Nieuw/test.ogg")
+    code = app.prepare_password("een lang wachtwoord")
+    app.protect(code[-4:])
+    while app._job["busy"]:
+        time.sleep(0.1)
+    assert not app._job["error"], app._job
+    for file in (app.library.root / "Nieuw").iterdir():
+        assert file.read_bytes().startswith(b"SYNCER1"), file
+    app = App()
+    assert app.state()["locked"] and "error" in app.call("detail", ["Nieuw/test.ogg"])
+    start = time.monotonic()
+    app.unlock("een lang wachtwoord")
+    took = time.monotonic() - start
+    assert (app.library.transcript("Nieuw/test.ogg"), app.library.audio("Nieuw/test.ogg")) == (text, audio)
+    app.unprotect("een lang wachtwoord")
+    while app._job["busy"]:
+        time.sleep(0.1)
+    assert (app.library.root / "Nieuw/test.ogg").read_bytes() == audio and not app._job["error"], app._job
+    return f"versleuteld, ontgrendeld in {took:.1f} s en weer uitgezet"
 
 
 def _check_word() -> str:
@@ -125,7 +152,7 @@ def _check_window() -> str:
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _LoginPage)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     html = (Path(__file__).parent / "ui.html").read_text("utf-8")
-    window = webview.create_window("Plaud Sync", html=html, js_api=Bridge(App()))
+    window = webview.create_window("Syncer", html=html, js_api=Bridge(App()))
     found: dict = {}
 
     def probe() -> None:
@@ -157,6 +184,7 @@ def run(args: list[str]) -> int:
         "sleutels": _check_keys,
         "bluetooth": _check_bluetooth,
         "spraak": lambda: _check_speech(speech),
+        "wachtwoord": _check_password,
         "word": _check_word,
         "claude": _check_claude,
         "venster": _check_window,

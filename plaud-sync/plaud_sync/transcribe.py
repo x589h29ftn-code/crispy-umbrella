@@ -6,6 +6,7 @@ import logging
 import os
 from collections.abc import Callable
 from pathlib import Path
+from typing import BinaryIO
 
 from . import sound, speakers
 from .protocol import PlaudError
@@ -74,7 +75,7 @@ class Transcriber:
 
     def transcribe(
         self,
-        audio: Path,
+        audio: BinaryIO,
         language: str,
         quality: str,
         status: Callable[[str, float | None], None],
@@ -86,7 +87,7 @@ class Transcriber:
 
         model = self._model(MODELS[quality], status)
         status("Transcriberen…", 0)
-        samples = decode_audio(str(audio))
+        samples = decode_audio(audio)
         found, info = model.transcribe(
             sound.level(samples),
             language=None if language == "auto" else language,

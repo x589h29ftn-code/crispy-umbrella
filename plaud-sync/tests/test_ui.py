@@ -250,6 +250,51 @@ def test_write_actions_word_and_import(page, filled, tmp_path):
     page.wait_for_function("document.querySelector('#audio').playbackRate === 1.5")
 
 
+def test_password_hides_everything(page, filled):
+    page.locator(".item").first.click()
+    page.wait_for_selector(".line >> text=Goedemiddag")
+    page.click("#options")
+    page.click("text=Wachtwoord instellen")
+    for first, second, problem in [("kort", "kort", "minstens 8"), ("fietsbel 42", "anders 42", "niet hetzelfde")]:
+        page.fill("[aria-label^='Nieuw wachtwoord']", first)
+        page.fill("[aria-label='Nog een keer']", second)
+        page.click("text=Verder")
+        page.wait_for_selector(f"dialog[open] >> text={problem}")
+    page.fill("[aria-label^='Nieuw wachtwoord']", "fietsbel 42")
+    page.fill("[aria-label='Nog een keer']", "fietsbel 42")
+    page.click("text=Verder")
+    code = page.inner_text(".code")
+    page.fill("[aria-label^='Laatste 4']", "0000")
+    page.click("text=Versleutelen")
+    page.wait_for_selector("text=Er is nog niets veranderd")
+    assert not filled.library.vault.active
+    page.fill("[aria-label^='Laatste 4']", code[-4:].lower())
+    page.click("text=Versleutelen")
+    page.wait_for_selector("#job-extra >> text=Alles is versleuteld")
+    page.wait_for_selector("#settings >> text=Alleen Syncer kan ze openen")
+    page.click("#settings >> text=Sluiten")
+
+    page.click("#lock-now")
+    page.wait_for_selector("text=Syncer is vergrendeld")
+    html = page.content().split("<script>")[0]
+    assert "Goedemiddag" not in html and "2026-09" not in html
+    page.fill("#password", "fout wachtwoord")
+    page.keyboard.press("Enter")
+    page.wait_for_selector("text=Het wachtwoord klopt niet.")
+    page.click("text=Wachtwoord vergeten?")
+    page.fill("[aria-label=Herstelcode]", code)
+    page.fill("[aria-label^='Nieuw wachtwoord']", "nieuwe bel 43")
+    page.fill("[aria-label='Nog een keer']", "nieuwe bel 43")
+    page.click("text=Verder")
+    page.locator(".item").first.click()
+    page.wait_for_selector(".line >> text=Goedemiddag")
+    page.evaluate("active = Date.now() - 16 * 60000")  # een kwartier niets gedaan
+    page.wait_for_selector("text=Syncer is vergrendeld")
+    page.fill("#password", "nieuwe bel 43")
+    page.keyboard.press("Enter")
+    page.wait_for_selector(".item >> nth=3")
+
+
 def test_welcome_and_unbound_recorder(page, linked):  # noqa: F811
     app, device = linked
     keys, app.keys = app.keys, None

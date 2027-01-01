@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import os
 import re
 import shutil
@@ -15,12 +16,12 @@ SOUND = ("mp3", "m4a", "wav", "ogg", "opus", "flac", "aac", "wma", "amr", "mp4",
 BACKUP_NAME = "Plaud opnames back-up"
 
 
-def to_ogg(source: Path, target: Path, progress: Callable[[float | None], None]) -> None:
+def to_ogg(source: Path, target: Path | io.BytesIO, progress: Callable[[float | None], None]) -> None:
     """Zet elk gangbaar geluids- of videobestand om naar hetzelfde formaat als de recorder. Het origineel blijft staan."""
     import av
 
     try:
-        with av.open(str(source)) as incoming, av.open(str(target), "w", format="ogg") as outgoing:
+        with av.open(str(source)) as incoming, av.open(str(target) if isinstance(target, Path) else target, "w", format="ogg") as outgoing:
             if not incoming.streams.audio:
                 raise PlaudError(f"In “{source.name}” zit geen geluid.")
             total = incoming.duration / av.time_base if incoming.duration else None

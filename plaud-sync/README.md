@@ -1,4 +1,4 @@
-# Plaud Sync
+# Syncer
 
 Haalt opnames via Bluetooth van een Plaud Note Pro naar je eigen Windows-pc en zet ze daar om in
 tekst, met sprekers. De opnames gaan niet langs de cloud van Plaud. Wie wil, koppelt zijn
@@ -6,9 +6,9 @@ Claude-abonnement voor samenvattingen, mindmaps en vragen.
 
 ## Installeren
 
-1. Open op GitHub **Actions → Plaud Sync**, kies de bovenste groene run en download onderaan
-   `plaud-sync-windows`.
-2. Pak de zip uit en start `PlaudSync-setup.exe`. Het programma is niet ondertekend, dus Windows
+1. Open op GitHub **Actions → Syncer**, kies de bovenste groene run en download onderaan
+   `syncer-windows`.
+2. Pak de zip uit en start `Syncer-setup.exe`. Het programma is niet ondertekend, dus Windows
    waarschuwt: kies **Meer informatie → Toch uitvoeren**.
 
 ## Eerste keer
@@ -46,6 +46,21 @@ Kies liever geen map in OneDrive of Dropbox: dan staan de opnames alsnog in een 
 een back-up: **Instellingen → Back-up maken** kopieert alles wat nieuw is naar bijvoorbeeld een
 USB-schijf en verwijdert daar nooit iets.
 
+## Wachtwoord of pincode
+
+**Instellingen → Wachtwoord instellen** versleutelt opnames, transcripten, samenvattingen en acties met
+AES-256. Daarna vraagt Syncer bij het openen om je wachtwoord, en opnieuw als je een tijdje niets doet.
+
+- **Bewaar de herstelcode op papier.** Zonder wachtwoord én herstelcode is niets meer terug te halen.
+- **Wel beschermd:** iemand die je bestanden kopieert, je laptop of je USB-schijf heeft, of achter je
+  onvergrendelde pc gaat zitten terwijl Syncer dicht is.
+- **Niet beschermd:** een virus dat al op de pc draait terwijl jij werkt. Dat kan meekijken met wat je typt
+  en ziet. Houd Windows en de virusscanner bij en vergrendel Windows (Windows-toets + L).
+- **Blijft leesbaar:** de namen van mappen en opnames, de woordenlijst, Word-documenten die je opslaat, wat
+  al in de Prullenbak zat en oude back-ups. Maak na het instellen een nieuwe back-up en wis de oude.
+- Een back-up openen op een andere pc: **Instellingen → Andere map kiezen**, kies de gekopieerde map en typ
+  je wachtwoord. Het bestand `syncer-kluis.json` hoort erbij; gooi het niet weg.
+
 ## Claude koppelen (mag, hoeft niet)
 
 Open **Instellingen → Claude**, installeer Claude Code en log in met je Claude-account (Pro, Max, Team
@@ -79,8 +94,8 @@ Het programma wist nooit iets op de recorder. Het zet daar alleen de klok gelijk
 - De gebruikersvoorwaarden van Plaud lijken software van derden niet toe te staan.
 - Sprekers heten eerst "Spreker 1, 2, …". Het programma onthoudt bewust geen stemmen: dat zijn
   biometrische gegevens.
-- De sleutel staat versleuteld op je pc en werkt alleen onder jouw Windows-account. De opnames zelf
-  zijn niet versleuteld; gebruik BitLocker.
+- De sleutel staat versleuteld op je pc en werkt alleen onder jouw Windows-account. Zet voor de opnames
+  een wachtwoord aan, en gebruik daarnaast BitLocker.
 - Gaat er iets mis? Het logboek staat in `%LOCALAPPDATA%\PlaudSync\logboek.txt`.
 
 ## Ontwikkelen
