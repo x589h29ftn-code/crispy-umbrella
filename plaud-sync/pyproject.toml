@@ -1,0 +1,19 @@
+[project]
+name = "plaud-sync"
+version = "0.1.0"
+description = "Opnames van een Plaud Note Pro via Bluetooth ophalen en op je eigen pc transcriberen"
+requires-python = ">=3.12"
+dependencies = [
+  "bleak==3.1.0",
+  "cryptography==51.0.1",
+  "faster-whisper==1.2.1",
+  "pywebview==6.2.1",
+  "send2trash==2.3.0",
+]
+
+[dependency-groups]
+dev = ["pytest==9.2.0", "pyinstaller"]
+
+[tool.pytest.ini_options]
+pythonpath = [".", "tests"]
+testpaths = ["tests"]

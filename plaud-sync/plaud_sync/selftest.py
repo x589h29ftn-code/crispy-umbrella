@@ -1,0 +1,121 @@
+"""Controle van het gebouwde Windows-programma: PlaudSync.exe --zelftest <uitslag.txt> <spraak.wav>
+
+Draait bij elke build. Controleert wat alleen in de echte .exe te zien is: de sleutelkluis, het
+Bluetooth-onderdeel, de spraakherkenning, het venster en het uitlezen van de inlogcode.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import http.server
+import threading
+import time
+import traceback
+from pathlib import Path
+
+
+def _check_keys() -> str:
+    from . import storage
+
+    storage.save_keys({"geheim": "é" * 3000})
+    assert storage.load_keys() == {"geheim": "é" * 3000}
+    assert "geheim" not in (storage.app_dir() / "keys.bin").read_bytes().decode("latin-1")
+    (storage.app_dir() / "keys.bin").unlink()
+    return "versleuteld opgeslagen"
+
+
+def _check_bluetooth() -> str:
+    from . import bluetooth
+    from .protocol import PlaudError
+
+    try:
+        return f"gevonden: {asyncio.run(bluetooth.find(None, timeout=3))[1]}"
+    except PlaudError as e:
+        return str(e)
+
+
+def _check_speech(source: Path) -> str:
+    import av
+
+    from .app import App
+
+    app = App()
+    app.settings.set("language", "en")
+    app.settings.set("quality", "fast")
+    target = app.library.root / "Nieuw" / "test.ogg"
+    with av.open(str(source)) as wav, av.open(str(target), "w", format="ogg") as ogg:
+        stream = ogg.add_stream("libopus", rate=48000, layout="mono")
+        resampler = av.AudioResampler(format="s16", layout="mono", rate=48000)
+        for frame in [*wav.decode(audio=0), None]:
+            for part in resampler.resample(frame):
+                ogg.mux(stream.encode(part))
+        ogg.mux(stream.encode(None))
+    assert app.transcribe_next(), "niets te transcriberen"
+    text = app.library.transcript("Nieuw/test.ogg")
+    assert text and "invoice" in text.lower(), f"onverwachte tekst: {text!r} {app._text}"
+    return text.strip()
+
+
+class _LoginPage(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):  # noqa: N802
+        self.send_response(200)
+        self.send_header("Set-Cookie", "pld_ut=test-code; HttpOnly; Path=/")
+        self.send_header("Content-Type", "text/html")
+        self.end_headers()
+        self.wfile.write(b"<h1>test</h1>")
+
+    def log_message(self, *args):
+        pass
+
+
+def _check_window() -> str:
+    import webview
+
+    from .__main__ import Bridge
+    from .app import App, login_cookie
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), _LoginPage)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    html = (Path(__file__).parent / "ui.html").read_text("utf-8")
+    window = webview.create_window("Plaud Sync", html=html, js_api=Bridge(App()))
+    found: dict = {}
+
+    def probe() -> None:
+        try:
+            deadline = time.monotonic() + 40
+            while time.monotonic() < deadline and not found.get("mappen"):
+                found["mappen"] = window.evaluate_js("document.querySelectorAll('.folder').length")
+                time.sleep(0.5)
+            login = webview.create_window("Inloggen", f"http://127.0.0.1:{server.server_port}/")
+            while time.monotonic() < deadline and not found.get("code"):
+                found["code"] = login_cookie(login)
+                time.sleep(0.5)
+            login.clear_cookies()
+            login.destroy()
+        finally:
+            window.destroy()
+
+    webview.start(probe, private_mode=True)
+    assert (found.get("mappen") or 0) >= 2, f"de interface laadt niet: {found}"
+    assert found.get("code") == "test-code", f"de inlogcode is niet leesbaar: {found}"
+    return "venster, koppeling en inlogcode werken"
+
+
+def run(args: list[str]) -> int:
+    report, speech = Path(args[0]), Path(args[1])
+    failed = 0
+    lines = []
+    checks = {
+        "sleutels": _check_keys,
+        "bluetooth": _check_bluetooth,
+        "spraak": lambda: _check_speech(speech),
+        "venster": _check_window,
+    }
+    for name, check in checks.items():
+        try:
+            lines.append(f"OK    {name}: {check()}")
+        except Exception:
+            failed += 1
+            lines.append(f"FOUT  {name}:\n{traceback.format_exc()}")
+        report.write_text("\n".join(lines), "utf-8")
+    return 1 if failed else 0

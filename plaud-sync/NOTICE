@@ -1,0 +1,13 @@
+Plaud Sync is een onafhankelijk programma en heeft geen band met Plaud. "Plaud" en "Note Pro"
+worden alleen genoemd om aan te geven met welk apparaat het werkt.
+
+De kennis over het Bluetooth-protocol, de versleuteling en het ophalen van de sleutels komt uit:
+
+- roopen219/plaude-archiver (MIT): PLAUD_NOTE_PRO_PROTOCOL.md en de macOS-app
+  https://github.com/roopen219/plaude-archiver
+- hocinehacherouf/liberarr (MIT): vorm van de antwoorden van Plaud
+  https://github.com/hocinehacherouf/liberarr
+- Shawn-TKD/plaud-direct-pc-research (Apache-2.0): ervaring met de Note Pro onder Windows
+  https://github.com/Shawn-TKD/plaud-direct-pc-research
+
+De code in deze map is zelf geschreven op basis van die beschrijvingen.

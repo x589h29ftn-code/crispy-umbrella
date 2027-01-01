@@ -1,0 +1,78 @@
+import os
+
+import pytest
+
+from plaud_sync.library import Library
+from plaud_sync.protocol import PlaudError
+
+
+@pytest.fixture
+def library(tmp_path):
+    return Library(tmp_path / "opnames")
+
+
+def add(library, text=None, when=1790000000):
+    path = library.add(b"OggS", when)
+    if text:
+        path.with_suffix(".txt").write_text(text, "utf-8-sig")
+    return library.relative(path)
+
+
+def test_folders_are_real_folders(library):
+    client = library.create_folder("", "Bakkerij Jansen")
+    year = library.create_folder(client, "2026")
+    assert (library.root / "Bakkerij Jansen" / "2026").is_dir()
+    one = add(library, "btw-aangifte")
+    [moved] = library.move([one], year)
+    assert moved.startswith("Bakkerij Jansen/2026/")
+    assert library.transcript(moved) == "btw-aangifte"
+    assert library.rename_folder(client, "Jansen BV") == "Jansen BV"
+    snapshot = library.snapshot()
+    assert snapshot["folders"] == ["Nieuw", "Jansen BV", "Jansen BV/2026"]
+    assert snapshot["recordings"][0]["folder"] == "Jansen BV/2026"
+    with pytest.raises(PlaudError, match="lege map"):
+        library.delete_folder("Jansen BV")
+
+
+def test_same_name_never_overwrites(library):
+    first, second = add(library, "een"), add(library, "twee")
+    assert first != second
+    folder = library.create_folder("", "A")
+    [a] = library.move([first], folder)
+    renamed = library.rename(second, os.path.basename(a)[:-4])
+    [b] = library.move([renamed], folder)
+    assert a != b
+    assert {library.transcript(a), library.transcript(b)} == {"een", "twee"}
+
+
+def test_rename_and_transcript_follow_while_transcribing(library):
+    one = add(library)
+    library.transcribing = library.path(one)
+    renamed = library.rename(one, "Gesprek: Jansen / 2026?")
+    assert renamed == "Nieuw/Gesprek Jansen 2026.ogg"
+    folder = library.create_folder("", "Klant")
+    [moved] = library.move([renamed], folder)
+    library.rename_folder(folder, "Klant B")
+    library.finish_transcript("[00:00:00] hallo")
+    assert library.transcript(moved.replace("Klant", "Klant B")) == "[00:00:00] hallo"
+    assert library.pending(set()) is None
+
+
+def test_paths_stay_inside_root(library, tmp_path):
+    (tmp_path / "geheim.ogg").write_bytes(b"x")
+    for bad in ("../geheim.ogg", str(tmp_path / "geheim.ogg")):
+        with pytest.raises(PlaudError):
+            library.audio(bad)
+    for bad in ("", "..", "CON", "///"):
+        with pytest.raises(PlaudError):
+            library.create_folder("", bad)
+    for action in (lambda: library.delete_folder(""), lambda: library.rename_folder("Nieuw", "x")):
+        with pytest.raises(PlaudError):
+            action()
+
+
+def test_search_and_pending(library):
+    old, new = add(library, "Loonheffing besproken"), add(library, when=1790009999)
+    assert library.search("LOON besproken") == [old]
+    assert library.relative(library.pending(set())) == new
+    assert library.pending({library.path(new)}) is None
