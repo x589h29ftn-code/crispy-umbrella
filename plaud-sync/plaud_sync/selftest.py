@@ -29,7 +29,7 @@ def _check_bluetooth() -> str:
     from .protocol import PlaudError
 
     try:
-        return f"gevonden: {asyncio.run(bluetooth.find(None, timeout=3))[1]}"
+        return f"gevonden: {asyncio.run(bluetooth.find(None, rounds=1, timeout=3))[1]}"
     except PlaudError as e:
         return str(e)
 

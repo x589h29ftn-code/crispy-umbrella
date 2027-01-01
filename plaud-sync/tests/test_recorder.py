@@ -86,7 +86,7 @@ def linked(keys, recordings, monkeypatch):
         return object(), SERIAL
 
     @asynccontextmanager
-    async def fake_connect(_):
+    async def fake_connect(_, _serial):
         device.aead, device._last = None, -1
         yield connect(device)
 

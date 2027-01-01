@@ -402,7 +402,7 @@ class App:
             raise PlaudError("Koppel eerst je recorder.")
         if self._sync_lock.acquire(blocking=False):
             self._sync.update(
-                busy=True, message="Recorder zoeken…", progress=None, error=None, needs_key=False
+                busy=True, message="Recorder zoeken… druk op de knop van de Note Pro", progress=None, error=None, needs_key=False
             )
             threading.Thread(target=self._sync_thread, args=(allow_new_key,), daemon=True).start()
 
@@ -451,7 +451,7 @@ class App:
         private_key = load_private_key(keys["private_key"])
         device, serial = await bluetooth.find(set(keys["signatures"]))
         self._sync["message"] = "Verbinden…"
-        async with bluetooth.connect(device) as recorder:
+        async with bluetooth.connect(device, serial) as recorder:
             await recorder.unlock(
                 keys["signatures"][serial], keys["private_key"], keys["public_key"], keys["token"],
                 allow_new_key,
