@@ -171,6 +171,28 @@ class Recorder:
                 found.append(RemoteFile(*struct.unpack_from("<II", reply, at)))
         return found
 
+    async def storage(self) -> tuple[int, int] | None:
+        """Vrije en totale ruimte zoals de recorder die zelf opgeeft, in bytes."""
+        await self._send(p.command(p.CMD_STORAGE))
+        reply = await self._reply(p.CMD_STORAGE)
+        if len(reply) < 19:
+            return None
+        free, total = struct.unpack_from("<QQ", reply, 3)
+        return (free, total) if free <= total and 10**9 < total < 10**13 else None
+
+    async def delete(self, session_id: int) -> bool:
+        """Wist één opname. Of die echt weg is, blijkt pas uit een nieuwe lijst."""
+        number = struct.pack("<I", session_id)
+        await self._send(p.command(p.CMD_DELETE, number))
+        try:
+            reply = await self._reply(p.CMD_DELETE_RSP, timeout=15)
+        except asyncio.TimeoutError:
+            log.warning("wissen van %s: geen antwoord", session_id)
+            return False
+        status = reply[7] if len(reply) > 7 and reply[3:7] == number else reply[3] if len(reply) > 3 else -1
+        log.info("wissen van %s: antwoord %s", session_id, status)
+        return status == 0
+
     async def download(
         self, file: RemoteFile, part: Path, progress: Callable[[int], None] = lambda done: None
     ) -> None:

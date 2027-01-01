@@ -143,3 +143,93 @@ def test_serial_from_advert():
     data = bytes.fromhex("027103" + "0456000701" + "08" + SERIAL + "00" + "1400")
     assert p.serial_from_advert(data) == SERIAL
     assert p.serial_from_advert(b"\x01\x02") is None
+
+
+def finish(app):
+    import time
+
+    while app._sync["busy"]:
+        time.sleep(0.01)
+    return app._sync
+
+
+def look(app):
+    app.look_at_recorder()
+    finish(app)
+    return {f["id"]: f["status"] for f in app.state()["remote"]["files"]}
+
+
+def test_clean_recorder(linked, recordings):
+    app, device = linked
+    a, b, c, d, e = sorted(recordings)
+    app.settings.mark_fetched(SERIAL, e)  # zogenaamd opgehaald, maar nergens te vinden
+    assert asyncio.run(app._fetch_with_retries(False)) == 4
+    late = 1800000000
+    device.files = {**device.files, late: encrypt_recording(make_ogg(), device.public_pem)}
+    paths = {i: app.library.copies(i)[0] for i in (a, b, c, d)}
+    app.library.create_folder("", "Klant")
+    app.library.rename(app.library.move([app.library.relative(paths[a])], "Klant")[0], "Nieuwe naam")
+    assert look(app) == {a: "pc", b: "pc", c: "pc", d: "pc", e: "gone", late: "new"}
+    assert p.CMD_DELETE not in device.seen  # kijken wist niets
+
+    for ids, gone in (([late], []), ([e], []), ([], [a]), ([1], []), ([], []), ([a, b], [])):
+        with pytest.raises(p.PlaudError):
+            app.clean_recorder(ids, gone)
+    app.clean_recorder([a], [])  # eerste keer: één als proef
+    assert finish(app)["error"] is None and set(device.files) == {b, c, d, e, late}
+    remote = app.state()["remote"]
+    assert remote["removed"] == 1 and remote["freed"] == len(recordings[a])
+
+    paths[b].write_bytes(paths[b].read_bytes()[:-1000])  # niet meer compleet op de pc
+    paths[c].unlink()  # na het kijken verwijderd
+    device.keep = e  # de recorder zegt gewist maar doet het niet: de nieuwe lijst is beslissend
+    app.clean_recorder([b, c, d], [e])
+    assert finish(app)["error"].startswith("1 gewist, 3 niet")
+    assert set(device.files) == {b, c, e, late}
+    device.keep = None
+    assert look(app)[c] == "gone"
+    app.clean_recorder([], [c, e])
+    assert finish(app)["error"] is None and set(device.files) == {b, late}
+
+
+def test_clean_when_encrypted_and_link_drops(linked, recordings):
+    app, device = linked
+    asyncio.run(app._fetch_with_retries(False))
+    app.library.vault.create("fietsbel 42", "code")
+    app.library.convert(True, lambda done: None)
+    app.settings.set("cleaned", True)
+    look(app)
+    real, dropped = device.command, []
+
+    def command(packet):
+        real(packet)
+        if p.command_id(packet) == p.CMD_DELETE and not dropped:
+            dropped.append(1)
+            device.notify_disconnect()
+
+    device.command = command
+    app.clean_recorder(sorted(recordings), [])
+    assert finish(app)["error"] is None, app._sync
+    assert device.files == {} and app.state()["remote"]["removed"] == 5
+    assert "De recorder is leeg" in app._sync["message"]
+
+
+def test_key_copy_links_another_pc(linked, tmp_path):
+    from plaud_sync import storage
+
+    app, _ = linked
+    app.settings.mark_fetched(SERIAL, 5)
+    with pytest.raises(p.PlaudError, match="minstens"):
+        storage.pack_keys(app.keys, app.settings.get("fetched"), "kort")
+    data = storage.pack_keys(app.keys, app.settings.get("fetched"), "fietsbel 42")
+    assert b"PRIVATE" not in data and SERIAL.encode() not in data
+    keys, app.keys = app.keys, None
+    app._key_copy = data
+    with pytest.raises(p.PlaudError, match="klopt niet"):
+        app.open_key_copy("fietsbel 43")
+    app.settings.set("fetched", {SERIAL: [7]})
+    app.open_key_copy("fietsbel 42")
+    assert app.keys == keys == storage.load_keys() and app.settings.get("fetched") == {SERIAL: [5, 7]}
+    for bad in (b"", b"[]", b"{}", b'{"naslag": "sleutels"}', b'{"naslag": "sleutels", "slot": {"n": 1}}'):
+        with pytest.raises(p.PlaudError, match="geen goed"):
+            storage.unpack_keys(bad, "x")

@@ -380,6 +380,70 @@ def test_drag_folder_into_another(page, filled):
     page.wait_for_function("document.querySelector('.item.on')?.dataset.key.startsWith('r:Bakker/2026/')")
 
 
+def test_clean_recorder_and_key_copy(page, filled, linked, tmp_path):  # noqa: F811
+    device = linked[1]
+    device.recording = None
+    count = len(device.files)
+
+    def look():
+        page.click("#options")
+        page.click("text=Bekijken en opruimen")
+        page.wait_for_selector(f"dialog[open] >> text=Op de recorder: {len(device.files)} opname")
+
+    look()
+    page.wait_for_selector("text=Vrije ruimte: 62 GB van 62 GB")
+    boxes = page.locator(".remote input:enabled")
+    boxes.nth(0).check()
+    boxes.nth(1).check()  # de eerste keer maar één tegelijk
+    assert page.locator(".remote input:checked").count() == 1
+    page.click("text=Wissen van de recorder…")
+    page.click("dialog[open] >> text=Annuleren")
+    assert len(device.files) == count
+    look()
+    boxes.nth(0).check()
+    page.click("text=Wissen van de recorder…")
+    page.click("text=Definitief wissen")
+    page.wait_for_selector(f"dialog[open] >> text=1 opname gewist. Op de recorder: {count - 1}")
+    assert len(device.files) == count - 1
+    page.select_option("[aria-label=Aanvinken]", "0")
+    assert page.locator(".remote input:checked").count() == page.locator(".remote input:enabled").count() > 1
+    device.files = {k: v for k, v in device.files.items() if filled.settings.is_fetched(next(iter(filled.keys["signatures"])), k)}
+    page.click("text=Wissen van de recorder…")
+    page.click("text=Definitief wissen")
+    page.wait_for_selector("dialog[open] >> text=De recorder is leeg")
+    page.click("dialog[open] >> text=Oké")
+    assert device.files == {} and len(filled.state()["recordings"]) == 4
+
+    target = tmp_path / "sleutels.json"
+
+    class Window:
+        def create_file_dialog(self, *args, **kwargs):
+            return [str(target)]
+
+    filled.window = Window()
+    page.click("#options")
+    page.click("text=Sleutels bewaren")
+    page.click("dialog[open] >> text=Verder")
+    page.fill("[aria-label^='Nieuw wachtwoord']", "fietsbel 42")
+    page.fill("[aria-label='Nog een keer']", "fietsbel 42")
+    page.click("dialog[open] >> text=Verder")
+    page.wait_for_selector("text=Schrijf het wachtwoord op")
+    page.click("dialog[open] >> text=Oké")
+    page.click("#settings >> text=Ontkoppelen")
+    page.click("dialog[open] >> text=/^Ontkoppelen$/")
+    page.wait_for_selector("#sync:disabled")
+    page.click("#options")
+    page.click("text=Koppelen met sleutelbestand")
+    page.fill("[aria-label='Wachtwoord van het sleutelbestand']", "fout")
+    page.click("dialog[open] >> text=/^Koppelen$/")
+    page.wait_for_selector("text=Het wachtwoord van het sleutelbestand klopt niet")
+    page.fill("[aria-label='Wachtwoord van het sleutelbestand']", "fietsbel 42")
+    page.click("dialog[open] >> text=/^Koppelen$/")
+    page.wait_for_selector("text=Recorder gekoppeld")
+    page.click("dialog[open] >> text=Oké")
+    page.wait_for_selector("#sync:enabled", state="attached")
+
+
 def test_password_hides_everything(page, filled):
     page.locator(".item").first.click()
     page.wait_for_selector(".line >> text=Goedemiddag")

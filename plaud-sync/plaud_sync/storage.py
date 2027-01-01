@@ -8,6 +8,8 @@ import sys
 import threading
 from pathlib import Path
 
+from .protocol import PlaudError, load_private_key
+
 
 def app_dir() -> Path:
     base = os.environ.get("PLAUD_SYNC_HOME")
@@ -69,12 +71,43 @@ def load_keys() -> dict | None:
         return None
 
 
+def pack_keys(keys: dict, fetched: dict, password: str) -> bytes:
+    """Reservekopie van de sleutels, met een eigen wachtwoord, voor een andere of opnieuw geïnstalleerde pc."""
+    from . import vault
+
+    vault.check_new(password)
+    content = json.dumps({"keys": keys, "fetched": fetched}).encode()
+    return json.dumps({"naslag": "sleutels", "slot": vault._wrap(password, content)}, indent=1).encode()
+
+
+def unpack_keys(data: bytes, password: str) -> tuple[dict, dict]:
+    from . import vault
+
+    wrong = PlaudError("Dit is geen goed sleutelbestand van Naslag.")
+    try:
+        outer = json.loads(data)
+        if outer["naslag"] != "sleutels":
+            raise wrong
+        content = vault._unwrap(password, outer["slot"])
+    except (PlaudError, ValueError, KeyError, TypeError) as e:
+        raise wrong from e
+    if content is None:
+        raise PlaudError("Het wachtwoord van het sleutelbestand klopt niet.")
+    try:
+        content = json.loads(content)
+        keys = {name: content["keys"][name] for name in ("token", "signatures", "private_key", "public_key")}
+        load_private_key(keys["private_key"])
+        return keys, {str(serial): [int(n) for n in ids] for serial, ids in content["fetched"].items()}
+    except (ValueError, KeyError, TypeError, AttributeError) as e:
+        raise wrong from e
+
+
 class Settings:
     """Kleine JSON-opslag: gekozen map, taal, en welke opnames al zijn opgehaald."""
 
     DEFAULTS = {"root": None, "language": "nl", "quality": "best", "theme": "dark", "words": {},
                 "starter": False, "styles": {}, "speed": "1", "autolock": "15", "layout": {},
-                "sort_folders": "az", "sort_recordings": "new", "order": [], "backup": None, "fetched": {}}  # fmt: skip
+                "sort_folders": "az", "sort_recordings": "new", "order": [], "backup": None, "cleaned": False, "fetched": {}}  # fmt: skip
 
     def __init__(self) -> None:
         self._path = app_dir() / "settings.json"
@@ -104,6 +137,12 @@ class Settings:
     def mark_fetched(self, serial: str, session_id: int) -> None:
         with self._lock:
             self._data["fetched"].setdefault(serial, []).append(session_id)
+            self._save()
+
+    def merge_fetched(self, fetched: dict) -> None:
+        with self._lock:
+            for serial, ids in fetched.items():
+                self._data["fetched"][serial] = sorted({*self._data["fetched"].get(serial, []), *ids})
             self._save()
 
     def _save(self) -> None:

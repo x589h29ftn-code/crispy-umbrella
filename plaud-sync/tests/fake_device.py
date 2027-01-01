@@ -77,6 +77,7 @@ class FakeDevice:
         self.seen: list[int] = []  # ontvangen commando's
         self.requests: list[tuple[int, int, int]] = []
         self.recording: int | None = None
+        self.keep: int | None = None  # zegt "gewist", maar doet het niet
         self.skip_packet: int | None = None  # laat één datapakket vallen
         self.drop_after: int | None = None  # verbreek de verbinding na zoveel datapakketten
         self._fe: dict[int, bytes] = {}
@@ -142,6 +143,14 @@ class FakeDevice:
                 reply(body[:4] + struct.pack("<HH", len(entries), at) + b"".join(entries[at : at + 3]))
         elif cmd == p.CMD_SYNC_START:
             self.stream(*struct.unpack("<III", body))
+        elif cmd == p.CMD_STORAGE:
+            used = sum(map(len, self.files.values()))
+            reply(struct.pack("<QQQ", 62 * 10**9 - used, 62 * 10**9, 0))
+        elif cmd == p.CMD_DELETE:
+            sid = struct.unpack("<I", body)[0]
+            if self.keep != sid:
+                self.files = {k: v for k, v in self.files.items() if k != sid}
+            self.emit(p.command(p.CMD_DELETE_RSP, struct.pack("<IB", sid, 0)))
         elif cmd == p.CMD_SYNC_STOP:
             self.emit(p.command(p.CMD_SYNC_STOP_RSP, b"\0"))
         elif cmd != p.CMD_EVENT:

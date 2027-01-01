@@ -3,7 +3,7 @@
 Alles hier is rekenwerk zonder Bluetooth, zodat het volledig te testen is. De feiten komen uit
 PLAUD_NOTE_PRO_PROTOCOL.md van roopen219/plaude-archiver (MIT); zie NOTICE.
 
-Er staat bewust geen enkel commando in dat iets op de recorder wist.
+Wissen kan alleen per opname (CMD_DELETE); "alles wissen" staat er bewust niet in.
 """
 
 from __future__ import annotations
@@ -28,6 +28,7 @@ CMD_HANDSHAKE = 1
 CMD_GET_SSN = 2
 CMD_GET_STATE = 3
 CMD_TIME_SYNC = 4
+CMD_STORAGE = 6
 CMD_BATTERY = 9
 CMD_EVENT = 19
 CMD_LIST = 26
@@ -35,6 +36,8 @@ CMD_SYNC_START = 28
 CMD_SYNC_TAIL = 29  # antwoord; als verzoek stopt 29 de overdracht
 CMD_SYNC_STOP = 29
 CMD_SYNC_STOP_RSP = 30
+CMD_DELETE = 30  # als verzoek, met het nummer van de opname: wist die opname
+CMD_DELETE_RSP = 31
 
 FE_SIGNATURE = 0xFE10
 FE_NEED_KEY = 0xFE11

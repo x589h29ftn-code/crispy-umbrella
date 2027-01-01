@@ -17,7 +17,7 @@ import threading
 import time
 from pathlib import Path
 
-from .protocol import MAX_OGG_PAGE, PlaudError, ogg_duration, tail_duration
+from .protocol import MAX_OGG_PAGE, PlaudError, ogg_duration, tail_duration, valid_ogg_length
 from .storage import write_atomic
 from .vault import HEAD, Locked, Vault, is_sealed, sealed_duration
 
@@ -459,6 +459,26 @@ class Library:
             self._write(path, audio, tail_duration(audio[-2 * MAX_OGG_PAGE :]))
             os.utime(path, (started, started))
             return path
+
+    def copies(self, started: int, recordings: list[dict] | None = None) -> list[Path]:
+        """Opnames op deze pc die op dat moment begonnen; de tijd blijft gelijk bij hernoemen en verplaatsen."""
+        with self.lock:
+            if recordings is None:
+                recordings = self.snapshot()["recordings"]
+            return [self.path(r["id"]) for r in recordings if abs(r["time"] - started) <= 2]
+
+    def is_complete(self, path: Path, remote_size: int) -> bool:
+        """Leest het hele bestand: elk stukje geluid klopt en er ontbreekt niets vergeleken met de recorder."""
+        try:
+            with self.lock:
+                audio = self.read(path)
+        except OSError:
+            return False
+        # Op de recorder zit er een kop van 512 bytes voor, en soms een half geschreven laatste pagina achter.
+        return (
+            0 < len(audio) == valid_ogg_length(audio)
+            and 0 <= remote_size - len(audio) <= 512 + MAX_OGG_PAGE
+        )
 
     def _relocate(self, source: Path, target: Path) -> Path:
         done: list[tuple[Path, Path]] = []

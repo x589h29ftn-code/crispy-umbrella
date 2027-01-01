@@ -52,6 +52,25 @@ Kies liever geen map in OneDrive of Dropbox: dan staan de opnames alsnog in een 
 een back-up: **Instellingen → Back-up maken** kopieert alles wat nieuw is naar bijvoorbeeld een
 USB-schijf en verwijdert daar nooit iets.
 
+## Recorder opruimen
+
+**Instellingen → Bekijken en opruimen** vraagt de recorder zelf wat erop staat en hoeveel ruimte er vrij is.
+
+- Naslag wist nooit vanzelf. Jij vinkt opnames aan en bevestigt dat.
+- Vlak voor het wissen leest Naslag het hele geluidsbestand op je pc en vergelijkt de grootte met de
+  recorder. Is het niet compleet, dan blijft de opname op de recorder staan.
+- Na het wissen vraagt Naslag de lijst en de vrije ruimte opnieuw op. Zo zie je wat er echt weg is.
+- De eerste keer kan het maar met één opname, als proef. Gewist van de recorder is definitief; maak eerst een back-up.
+
+## Zonder Plaud-account verder
+
+Na het koppelen heeft Naslag Plaud niet meer nodig. Bewaar wel een reservekopie: **Instellingen → Sleutels
+bewaren** maakt een bestand met een eigen wachtwoord. Daarmee koppel je de recorder op een andere pc zonder
+account, zolang hij niet is gereset of ontkoppeld.
+
+- Bewaar bestand en wachtwoord apart. Wie beide heeft en dicht bij je recorder komt, kan opnames ophalen.
+- Wat Plaud met de koppeling doet als je het account verwijdert, is niet getest.
+
 ## Wachtwoord of pincode
 
 **Instellingen → Wachtwoord instellen** versleutelt opnames, transcripten, samenvattingen en acties met
@@ -96,7 +115,7 @@ de limieten van je abonnement.
 | De tekst van een transcript en je vraag | Anthropic (Claude) | Alleen na jouw toestemming |
 | Geluid | Nergens heen | Nooit |
 
-Het programma wist nooit iets op de recorder. Het zet daar alleen de klok gelijk, zodat de datums kloppen.
+Bij het synchroniseren verandert er niets op de recorder, behalve dat de klok gelijk wordt gezet.
 
 ## Goed om te weten
 

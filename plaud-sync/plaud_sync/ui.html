@@ -34,7 +34,8 @@ aside .brand { display: flex; align-items: center; gap: 8px; padding: 13px 14px 
 .folder { display: flex; align-items: center; border-radius: 7px; } .folder > .open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; border: 0; background: none; padding: 5px 4px; text-align: left; }
 .folder .twist { border: 0; background: none; padding: 4px 2px; line-height: 0; color: var(--dim); } .twist .icon { width: 13px; height: 13px; transition: transform .12s; } .twist.down .icon { transform: rotate(90deg); } .twist.none { visibility: hidden; }
 .folder .more { border: 0; background: none; padding: 2px 8px; opacity: 0; } .folder:hover .more, .more:focus-visible { opacity: 1; }
-.folder:hover { background: var(--card); } .folder.on { background: var(--soft); } .folder.above { box-shadow: 0 -2px 0 var(--link); } .folder.below { box-shadow: 0 2px 0 var(--link); } .folder.drop { outline: 2px dashed var(--link); }
+.folder:hover { background: var(--card); } .folder.on { background: var(--soft); } .remote { max-height: 46vh; overflow: auto; margin: 12px 0; } .remote label { padding: 8px 4px; gap: 12px; flex-wrap: nowrap; border-bottom: 1px solid var(--line); } .remote input { flex: none; width: 16px; height: 16px; }
+.folder.above { box-shadow: 0 -2px 0 var(--link); } .folder.below { box-shadow: 0 2px 0 var(--link); } .folder.drop { outline: 2px dashed var(--link); }
 .item { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: none; text-align: left; padding: 4px 8px; border-radius: 7px; }
 .item:hover { background: var(--card); } .item .grow { display: grid; line-height: 1.3; } .item small { font-size: 11.5px; color: var(--dim); } .item .icon { color: var(--dim); width: 15px; height: 15px; }
 .item.on { background: var(--accent); color: #fff; } .item.on small, .item.on .icon { color: #e3ecff; }
@@ -152,6 +153,7 @@ dialog { margin: auto; border: 1px solid var(--line); border-radius: 12px; backg
       <li>Log in bij Plaud. Alleen de sleutel van je recorder wordt opgehaald; er worden geen opnames verstuurd.</li>
     </ol>
     <button id="link" class="primary">Inloggen en koppelen</button>
+    <button id="link-file" class="plain dim">Ik heb een sleutelbestand</button>
     <button id="link-code" class="plain dim">Lukt inloggen niet?</button>
   </div>
   <div id="view" style="display:contents">
@@ -204,7 +206,7 @@ dialog { margin: auto; border: 1px solid var(--line); border-radius: 12px; backg
     <select data-option="autolock" aria-label="Automatisch vergrendelen"><option value="5">Vergrendelen na 5 minuten</option><option value="15">Vergrendelen na 15 minuten</option><option value="60">Vergrendelen na een uur</option><option value="0">Niet vanzelf vergrendelen</option></select></div></div></div>
   <div class="set"><b>Opnames staan in</b><div><span id="root" style="overflow-wrap:anywhere"></span><div class="row" style="margin-top:8px"><button type="button" id="choose-root">Andere map kiezen</button></div></div></div>
   <div class="set"><b>Back-up</b><div><span id="backup-state" class="dim"></span><div class="row" style="margin-top:8px"><button type="button" id="backup">Back-up maken</button></div></div></div>
-  <div class="set"><b>Recorder</b><div class="row"><button type="button" id="unlink" class="danger">Ontkoppelen</button><span id="no-recorder" class="dim">Nog niet gekoppeld</span></div></div>
+  <div class="set"><b>Recorder</b><div><span class="dim" id="no-recorder">Nog niet gekoppeld.</span><div class="row" style="margin-top:8px"><button type="button" id="look" class="primary">Bekijken en opruimen</button><button type="button" id="keys-save">Sleutels bewaren</button><button type="button" id="keys-load">Koppelen met sleutelbestand</button><button type="button" id="unlink" class="danger">Ontkoppelen</button></div></div></div>
   <div class="row" style="justify-content:flex-end"><button class="primary">Sluiten</button></div>
 </form></dialog>
 
@@ -310,6 +312,7 @@ function render() {
   renderTree(); renderTags(); renderMain(); renderJobs(); renderSettings(); renderLayout();
   $('cloud').hidden = !state.cloud;
   $('battery').textContent = state.battery == null ? '' : `Recorder ${state.battery}%`;
+  if (looking && !state.sync.busy) { looking = false; if (state.remote) showRecorder(); else if (state.sync.error) oops(new Error(state.sync.error)); }
   if (state.sync.needs_key && !askedKey) { askedKey = true; confirmKey(); }
 }
 
@@ -744,6 +747,51 @@ async function confirmKey() {
   if (await ask({title: 'Recorder nu koppelen?', ok: 'Koppelen', text: 'Deze recorder heeft nog geen sleutel. Meestal betekent dit dat hij nog niet met de Plaud-app is gekoppeld.\n\nAls je doorgaat, wordt hij aan jouw Plaud-account gekoppeld. Doe dit alleen als het jouw recorder is.'})) run('sync', true);
 }
 
+// --- recorder opruimen ---------------------------------------------------------------------
+let looking = false;  // er is om de lijst gevraagd; toon hem zodra die er is
+const space = n => n >= 1e9 ? (n / 1e9).toLocaleString('nl-NL', {maximumFractionDigits: 2}) + ' GB' : Math.max(.1, n / 1e6).toLocaleString('nl-NL', {maximumFractionDigits: 1}) + ' MB';
+async function talk(action, ...args) {
+  try { await call(action, ...args); looking = true; seen = ''; await refresh(); } catch (e) { oops(e); }
+}
+async function showRecorder() {
+  const {files, removed, freed, free, total, time} = state.remote, many = n => `${n} opname${n === 1 ? '' : 's'}`;
+  const facts = `Dit antwoord komt van de recorder zelf, opgevraagd om ${new Date(time * 1000).toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'})}.`
+    + (total ? ` Vrije ruimte: ${space(free)} van ${space(total)}.` : '') + (removed && freed > 0 ? ` Er is ${space(freed)} vrijgekomen.` : '');
+  const title = (removed ? `${many(removed)} gewist. ` : '') + (files.length ? `Op de recorder: ${many(files.length)}` : 'De recorder is leeg');
+  if (state.sync.error) await oops(new Error(state.sync.error));
+  if (!files.length) return ask({title, text: facts, ok: 'Oké', only: true});
+  const label = {pc: f => `Op deze pc: ${pretty(f.name.replace(/\.ogg$/, ''))}`, gone: () => 'Wel opgehaald, maar niet meer te vinden in Naslag', new: () => 'Nog niet opgehaald; kan niet worden gewist', busy: () => 'Wordt nu opgenomen; kan niet worden gewist'};
+  const boxes = files.map(f => el('input', {type: 'checkbox', disabled: f.status === 'new' || f.status === 'busy', onchange: e => { if (!state.cleaned && e.target.checked) for (const b of boxes) b.checked = b === e.target; count(); }}));
+  const list = el('div', {className: 'remote'}, files.map((f, i) => el('label', {className: 'row'}, boxes[i], el('span', {className: 'grow'}, el('div', {textContent: `${date(f.id)} · ${space(f.size)}`}), el('div', {className: 'small ' + (f.status === 'pc' ? 'dim' : 'error'), textContent: label[f.status](f)})))));
+  const pick = el('select', {'aria-label': 'Aanvinken', onchange: () => { const edge = Date.now() / 1000 - +pick.value * 86400; files.forEach((f, i) => boxes[i].checked = pick.value !== '' && f.status === 'pc' && f.id <= edge); count(); }},
+    [['', 'Niets aangevinkt'], ['30', 'Ouder dan 30 dagen'], ['90', 'Ouder dan 90 dagen'], ['365', 'Ouder dan een jaar'], ['0', 'Alles wat op deze pc staat']].map(([value, textContent]) => el('option', {value, textContent})));
+  const sum = el('span', {className: 'dim', role: 'status'});
+  const chosen = status => files.filter((f, i) => boxes[i].checked && f.status === status).map(f => f.id);
+  function count() { const on = files.filter((f, i) => boxes[i].checked); sum.textContent = on.length ? `${many(on.length)}, ${space(on.reduce((n, f) => n + f.size, 0))}` : ''; }
+  const first = state.cleaned ? '' : '\n\nDe eerste keer wis je één opname, als proef. Kies er een die je kunt missen.';
+  if (!await dialog(title, facts + first, el('div', {}, state.cleaned && el('div', {className: 'row'}, pick), list, sum), 'Wissen van de recorder…', {danger: true, wide: true})) return;
+  const ids = chosen('pc'), gone = chosen('gone'), n = ids.length + gone.length;
+  if (!n) return;
+  const backup = state.backup ? `Je laatste back-up is van ${date(state.backup.time)}.` : 'Je hebt nog geen back-up gemaakt.';
+  if (await ask({title: `${many(n)} van de recorder wissen?`, danger: true, ok: 'Definitief wissen',
+    text: `Dit kan niet ongedaan worden gemaakt. ${ids.length ? 'Naslag controleert eerst of het geluid compleet op deze pc staat. Daarna is dat het enige exemplaar. ' : ''}${gone.length ? `\n\nLet op: ${many(gone.length)} ${gone.length === 1 ? 'staat' : 'staan'} niet meer in Naslag en ${gone.length === 1 ? 'is' : 'zijn'} daarna helemaal weg.\n\n` : ''}${backup}`})) talk('clean_recorder', ids, gone);
+}
+$('look').onclick = () => { $('settings').close(); talk('look_at_recorder'); };
+$('keys-save').onclick = async () => {
+  let saved = false;
+  if (!await ask({title: 'Sleutels van de recorder bewaren', ok: 'Verder', text: 'Hiermee kun je je recorder op een andere of opnieuw geïnstalleerde pc koppelen zonder Plaud-account. Dat werkt zolang de recorder niet is gereset of ontkoppeld.\n\nKies hierna een wachtwoord en bewaar het bestand op een USB-stick, niet alleen op deze pc.'})) return;
+  await newPassword('Wachtwoord voor het sleutelbestand', null, async password => { saved = await call('save_key_copy', password); });
+  if (saved) ask({title: 'Sleutels bewaard', text: 'Schrijf het wachtwoord op en leg het ergens anders dan de USB-stick. Zonder dat wachtwoord is het bestand niet te openen.', ok: 'Oké', only: true});
+};
+$('keys-load').onclick = $('link-file').onclick = async () => {
+  try { if (!await call('choose_key_copy')) return; } catch (e) { return oops(e); }
+  for (let problem = ''; ;) {
+    const password = secret('Wachtwoord van het sleutelbestand');
+    if (!await dialog('Sleutelbestand openen', problem, el('div', {className: 'fields'}, password), 'Koppelen')) return;
+    try { await call('open_key_copy', password.value); await refresh(); return ask({title: 'Recorder gekoppeld', text: 'Je kunt nu synchroniseren.', ok: 'Oké', only: true}); } catch (e) { problem = e.message; }
+  }
+};
+
 // --- balken en instellingen ----------------------------------------------------------------
 function renderJobs() {
   const label = {summary: 'Claude vat samen…', mindmap: 'Claude maakt een mindmap…', ask: 'Claude beantwoordt je vraag…', actions: 'Claude zoekt acties…'}[state.ai.kind];
@@ -800,7 +848,7 @@ function renderSettings() {
   for (const s of document.querySelectorAll('[data-option]')) s.value = state[s.dataset.option];
   const have = {max: 'Maximaal', best: 'Hoog', fast: 'Snel'}, here = state.models.includes(state.quality);
   $('models').textContent = (here ? 'Dit spraakmodel staat al op deze pc.' : 'Dit spraakmodel wordt bij de volgende opname één keer gedownload.') + (state.models.length ? ` Aanwezig: ${state.models.map(m => have[m]).join(', ')}. Ze blijven staan als je een nieuwe versie installeert.` : '');
-  $('unlink').hidden = !state.linked; $('no-recorder').hidden = state.linked;
+  $('unlink').hidden = $('look').hidden = $('keys-save').hidden = !state.linked; $('no-recorder').hidden = $('keys-load').hidden = state.linked; $('look').disabled = $('unlink').disabled = state.sync.busy;
   const c = state.claude, note = ' Claude krijgt alleen tekst van opnames waarvoor jij toestemming geeft.';
   $('claude-state').textContent = !c.checked ? 'Even kijken…' : c.linked ? `Gekoppeld${c.plan ? ` (abonnement: ${c.plan})` : ''}.${note}`
     : c.installed ? 'Claude Code is geïnstalleerd. Log nog in met je Claude-account (Pro, Max, Team of Enterprise). Dat gebeurt op de site van Anthropic; dit programma ziet je wachtwoord niet.'

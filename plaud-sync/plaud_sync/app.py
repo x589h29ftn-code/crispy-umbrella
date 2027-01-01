@@ -24,6 +24,7 @@ from .transcribe import Transcriber, downloaded
 log = logging.getLogger(__name__)
 
 MAX_TEXT = 500_000  # tekens per vraag aan Claude; genoeg voor ongeveer tien uur gesprek
+SEARCHING = "Recorder zoeken… druk op de knop van de Note Pro"
 LAYOUT = {"side": 276, "tabs": 158, "side_closed": False, "tabs_closed": False}
 CLOUD_FOLDERS = ("onedrive", "dropbox", "google drive", "googledrive", "icloud")
 
@@ -39,6 +40,7 @@ class App:
         "write_summary", "save_style", "delete_style", "find_actions", "save_action", "delete_action",
         "add_files", "make_backup", "export_word",
         "lock", "unlock", "recover", "prepare_password", "protect", "unprotect", "change_password", "prepare_renewal", "set_layout", "set_order",
+        "look_at_recorder", "clean_recorder", "save_key_copy", "choose_key_copy", "open_key_copy",
     }
     WHILE_LOCKED = {"state", "lock", "unlock", "recover", "choose_root"}  # fmt: skip
 
@@ -68,6 +70,8 @@ class App:
         self._job = {"busy": False, "message": "", "progress": None, "error": None}  # toevoegen of back-up
         self._job_lock = threading.Lock()
         self._battery: int | None = None
+        self._remote: dict | None = None  # wat er volgens de recorder zelf op staat
+        self._key_copy: bytes | None = None
         self.claude = claude.Claude()
         self._claude = {"checked": False, "installed": False, "linked": False, "plan": None}
         self._ai_lock = threading.Lock()
@@ -121,6 +125,8 @@ class App:
                     self.library.relative(p) for p in self._failed if self.library.root in p.parents
                 ],
                 "battery": self._battery,
+                "remote": self._remote and dict(self._remote),
+                "cleaned": self.settings.get("cleaned"),
                 "claude": dict(self._claude),
                 "ai": {**self._ai, "id": self.library.relative(thinking) if thinking else None},
                 "chats": {folder: list(chat) for folder, chat in self._folder_chats.items()},
@@ -752,33 +758,83 @@ class App:
         self.keys = keys
         self.sync()
 
+    def save_key_copy(self, password: str) -> bool:
+        """Bewaart de sleutels van de recorder in een bestand, zodat opnieuw koppelen kan zonder Plaud."""
+        import webview
+
+        if not self.keys:
+            raise PlaudError("Koppel eerst je recorder.")
+        data = storage.pack_keys(self.keys, self.settings.get("fetched"), password)
+        chosen = self.window.create_file_dialog(
+            webview.FileDialog.SAVE, save_filename="naslag-sleutels.json", file_types=("Sleutelbestand (*.json)",)
+        )
+        if not chosen:
+            return False
+        target = Path(chosen if isinstance(chosen, str) else chosen[0])
+        try:
+            storage.write_atomic(target, data)
+        except OSError as e:
+            raise PlaudError("Opslaan lukt niet. Zit de USB-stick er nog in?") from e
+        return True
+
+    def choose_key_copy(self) -> bool:
+        import webview
+
+        chosen = self.window.create_file_dialog(
+            webview.FileDialog.OPEN, file_types=("Sleutelbestand (*.json)", "Alle bestanden (*.*)")
+        )
+        if not chosen:
+            return False
+        try:
+            with open(chosen[0], "rb") as file:
+                self._key_copy = file.read(1_000_000)
+        except OSError as e:
+            raise PlaudError("Dit bestand is niet te lezen.") from e
+        return True
+
+    def open_key_copy(self, password: str) -> None:
+        if self.keys:
+            raise PlaudError("Er is al een recorder gekoppeld.")
+        if not self._key_copy:
+            raise PlaudError("Kies eerst het sleutelbestand.")
+        keys, fetched = storage.unpack_keys(self._key_copy, password)
+        self.settings.merge_fetched(fetched)
+        storage.save_keys(keys)
+        self.keys, self._key_copy = keys, None
+
     def unlink(self) -> None:
         (storage.app_dir() / "keys.bin").unlink(missing_ok=True)
-        self.keys = None
+        self.keys = self._remote = None
 
     # --- ophalen ---------------------------------------------------------------------------
 
     def sync(self, allow_new_key: bool = False) -> None:
+        async def work() -> str:
+            count = await self._fetch_with_retries(allow_new_key)
+            what = {0: "Geen nieuwe opnames", 1: "1 nieuwe opname"}.get(count, f"{count} nieuwe opnames")
+            stamp = time.strftime("%H:%M")
+            return f"{what} opgehaald om {stamp}" if count else f"{what} ({stamp})"
+
+        self._remote = None  # de lijst van de recorder is daarna niet meer actueel
+        self._talk(work)
+
+    def _talk(self, work, message: str = SEARCHING) -> None:
+        """Eén gesprek tegelijk met de recorder, op de achtergrond."""
         if not self.keys:
             raise PlaudError("Koppel eerst je recorder.")
         if self._sync_lock.acquire(blocking=False):
-            self._sync.update(
-                busy=True, message="Recorder zoeken… druk op de knop van de Note Pro", progress=None, error=None, needs_key=False
-            )
-            threading.Thread(target=self._sync_thread, args=(allow_new_key,), daemon=True).start()
+            self._sync.update(busy=True, message=message, progress=None, error=None, needs_key=False)
+            threading.Thread(target=self._talk_thread, args=(work,), daemon=True).start()
 
-    def _sync_thread(self, allow_new_key: bool) -> None:
+    def _talk_thread(self, work) -> None:
         try:
-            count = asyncio.run(self._fetch_with_retries(allow_new_key))
-            stamp = time.strftime("%H:%M")
-            what = {0: "Geen nieuwe opnames", 1: "1 nieuwe opname"}.get(count, f"{count} nieuwe opnames")
-            self._sync["message"] = f"{what} opgehaald om {stamp}" if count else f"{what} ({stamp})"
+            self._sync["message"] = asyncio.run(work())
         except NeedsKeyError:
             self._sync.update(message="", needs_key=True)
         except PlaudError as e:
             self._sync.update(message="", error=str(e))
         except Exception:
-            log.exception("ophalen mislukt")
+            log.exception("gesprek met de recorder mislukt")
             self._sync.update(
                 message="",
                 error="De verbinding met de recorder lukt niet. Houd hem dichterbij en probeer opnieuw; "
@@ -791,10 +847,28 @@ class App:
 
     async def _fetch_with_retries(self, allow_new_key: bool) -> int:
         fetched: list[int] = []
+
+        async def work(recorder, serial: str) -> None:
+            await self.fetch_from(recorder, serial, load_private_key(self.keys["private_key"]), fetched)
+
+        await self._connected(work, allow_new_key)
+        return len(fetched)
+
+    async def _connected(self, work, allow_new_key: bool = False) -> None:
+        """Verbindt en doet het werk; bij een storing opnieuw, dus het werk moet herhaald kunnen worden."""
+        from . import bluetooth
+
         for attempt in range(3):
             try:
-                await self._fetch(allow_new_key, fetched)
-                return len(fetched)
+                keys = self.keys
+                device, serial = await bluetooth.find(set(keys["signatures"]))
+                self._sync["message"] = "Verbinden…"
+                async with bluetooth.connect(device, serial) as recorder:
+                    await recorder.unlock(
+                        keys["signatures"][serial], keys["private_key"], keys["public_key"], keys["token"],
+                        allow_new_key,
+                    )  # fmt: skip
+                    return await work(recorder, serial)
             except PlaudError:
                 raise
             except Exception as e:  # Bluetooth-storing: opnieuw verbinden en verdergaan
@@ -803,21 +877,103 @@ class App:
                     raise
                 self._sync.update(message="Verbinding viel weg, opnieuw proberen…", progress=None)
                 await asyncio.sleep(2)
-        return len(fetched)
 
-    async def _fetch(self, allow_new_key: bool, fetched: list[int]) -> None:
-        from . import bluetooth
+    # --- recorder bekijken en opruimen -----------------------------------------------------
 
-        keys = self.keys
-        private_key = load_private_key(keys["private_key"])
-        device, serial = await bluetooth.find(set(keys["signatures"]))
-        self._sync["message"] = "Verbinden…"
-        async with bluetooth.connect(device, serial) as recorder:
-            await recorder.unlock(
-                keys["signatures"][serial], keys["private_key"], keys["public_key"], keys["token"],
-                allow_new_key,
-            )  # fmt: skip
-            await self.fetch_from(recorder, serial, private_key, fetched)
+    def look_at_recorder(self) -> None:
+        """Vraagt de recorder zelf wat erop staat en hoeveel ruimte er vrij is."""
+
+        async def work() -> str:
+            await self._connected(self._look)
+            return self._remains()
+
+        self._remote = None
+        self._talk(work)
+
+    def _remains(self) -> str:
+        count = len(self._remote["files"])
+        what = "De recorder is leeg" if not count else f"Op de recorder: {count} opname{'s' if count > 1 else ''}"
+        return f"{what} ({time.strftime('%H:%M')})"
+
+    async def _look(self, recorder, serial: str) -> None:
+        self._sync["message"] = "Kijken wat er op de recorder staat…"
+        try:
+            space = await recorder.storage()
+        except asyncio.TimeoutError:
+            space = None
+        active = await recorder.active_recording()
+        remote, here = [], self.library.snapshot()["recordings"]
+        for file in sorted(await recorder.files(), key=lambda f: f.session_id, reverse=True):
+            copies = self.library.copies(file.session_id, here)
+            fetched = self.settings.is_fetched(serial, file.session_id)
+            status = "busy" if file.session_id == active else "new" if not fetched else "pc" if copies else "gone"
+            name = self.library.relative(copies[0]) if copies and status == "pc" else None
+            remote.append({"id": file.session_id, "size": file.size, "status": status, "name": name})
+        self._remote = {
+            "time": time.time(), "files": remote, "removed": None, "serial": serial,
+            "free": space and space[0], "total": space and space[1],
+        }  # fmt: skip
+
+    def clean_recorder(self, ids: list[int], gone: list[int]) -> None:
+        """Wist gekozen opnames van de recorder. `gone`: opnames die de gebruiker zelf al van de pc verwijderde."""
+        if self._sync["busy"] or not self._remote:
+            raise PlaudError("Kijk eerst opnieuw wat er op de recorder staat.")
+        before = self._remote
+        known = {f["id"]: f for f in before["files"]}
+        chosen = [*dict.fromkeys(ids), *dict.fromkeys(gone)]
+        if not chosen:
+            raise PlaudError("Kies eerst welke opnames weg mogen.")
+        if any(i not in known or known[i]["status"] != "pc" for i in ids) or any(
+            i not in known or known[i]["status"] != "gone" for i in gone
+        ):
+            raise PlaudError("Deze opname kan niet worden gewist. Kijk opnieuw wat er op de recorder staat.")
+        if not self.settings.get("cleaned") and len(chosen) > 1:
+            raise PlaudError("Wis de eerste keer één opname, als proef. Gaat dat goed, dan kun je er meer kiezen.")
+
+        async def work() -> str:
+            safe: dict[int, Path | None] = dict.fromkeys(gone)
+            for number, i in enumerate(ids, 1):
+                self._sync.update(message="Controleren of alles compleet op deze pc staat…", progress=number / len(ids))
+                copy = next((c for c in self.library.copies(i) if self.library.is_complete(c, known[i]["size"])), None)
+                if copy:
+                    safe[i] = copy
+            skipped = len(chosen) - len(safe)
+            if not safe:
+                raise PlaudError("Niets gewist: deze opnames staan niet compleet op deze pc.")
+            self._sync.update(message=SEARCHING, progress=None)
+
+            async def remove(recorder, serial: str) -> None:
+                if serial != before["serial"]:
+                    raise PlaudError("Dit is een andere recorder. Er is niets gewist.")
+                active = await recorder.active_recording()
+                for file in await recorder.files():
+                    i = file.session_id
+                    if i not in safe or i == active or file.size != known[i]["size"]:
+                        continue
+                    if safe[i] and not safe[i].exists():
+                        continue  # intussen verplaatst of verwijderd
+                    self._sync["message"] = "Wissen van de recorder…"
+                    await recorder.delete(i)
+                await self._look(recorder, serial)
+
+            self._remote = None
+            await self._connected(remove)
+            left = {f["id"] for f in self._remote["files"]}
+            removed = sum(i not in left for i in chosen)
+            self._remote["removed"] = removed
+            self._remote["freed"] = (
+                self._remote["free"] - before["free"]
+                if self._remote["free"] is not None and before["free"] is not None
+                else None
+            )
+            if removed:
+                self.settings.set("cleaned", True)
+            if stayed := len(chosen) - removed:
+                why = "niet compleet op deze pc" if stayed == skipped else "de recorder heeft ze niet gewist"
+                raise PlaudError(f"{removed} gewist, {stayed} niet: {why}. {self._remains()}")
+            return f"{removed} gewist. {self._remains()}"
+
+        self._talk(work, "Controleren of alles compleet op deze pc staat…")
 
     async def fetch_from(self, recorder, serial: str, private_key, fetched: list[int]) -> None:
         for step in (recorder.sync_clock, recorder.battery):
