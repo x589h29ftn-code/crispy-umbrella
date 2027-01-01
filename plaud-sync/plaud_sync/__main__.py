@@ -34,6 +34,8 @@ def main() -> None:
         app_dir() / "logboek.txt", maxBytes=500_000, backupCount=1, encoding="utf-8"
     )
     logging.basicConfig(level=logging.INFO, handlers=[handler], format="%(asctime)s %(name)s %(message)s")
+    for noisy in ("httpx", "httpx2"):  # downloadadressen horen niet in het logboek
+        logging.getLogger(noisy).setLevel(logging.WARNING)
     if "--zelftest" in sys.argv:
         from .selftest import run
 

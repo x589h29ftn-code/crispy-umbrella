@@ -1,9 +1,14 @@
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "plaud-sync"
 version = "0.1.0"
 description = "Opnames van een Plaud Note Pro via Bluetooth ophalen en op je eigen pc transcriberen"
 requires-python = ">=3.12"
 dependencies = [
+  "av==18.1.1",  # faster-whisper 1.2.1 werkt niet met av 19
   "bleak==3.1.0",
   "cryptography==51.0.1",
   "faster-whisper==1.2.1",
@@ -17,3 +22,9 @@ dev = ["pytest==9.2.0", "pyinstaller"]
 [tool.pytest.ini_options]
 pythonpath = [".", "tests"]
 testpaths = ["tests"]
+
+[tool.setuptools]
+packages = ["plaud_sync"]
+
+[tool.setuptools.package-data]
+plaud_sync = ["ui.html"]

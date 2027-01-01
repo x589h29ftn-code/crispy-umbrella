@@ -76,3 +76,13 @@ def test_search_and_pending(library):
     assert library.search("LOON besproken") == [old]
     assert library.relative(library.pending(set())) == new
     assert library.pending({library.path(new)}) is None
+
+
+def test_whisper_can_read_our_audio(tmp_path):
+    """Bewaakt dat de versies van faster-whisper en av bij elkaar passen."""
+    from fake_device import speech_file
+    from faster_whisper.audio import decode_audio
+
+    path = tmp_path / "opname.ogg"
+    path.write_bytes(speech_file(3))
+    assert 2.9 < len(decode_audio(str(path))) / 16000 < 3.1

@@ -1,33 +1,16 @@
 """Bedient de echte interface in een browser, met de echte App en een nep-recorder erachter."""
 
 import asyncio
-import io
-import time
 from pathlib import Path
 
 import pytest
 
 sync_api = pytest.importorskip("playwright.sync_api")
-av = pytest.importorskip("av")
 
-from fake_device import encrypt_recording  # noqa: E402
+from fake_device import encrypt_recording, speech_file  # noqa: E402
 from test_recorder import linked  # noqa: E402, F401
 
 UI = Path(__file__).parent.parent / "plaud_sync" / "ui.html"
-
-
-def speech_file(seconds: int) -> bytes:
-    import numpy as np
-
-    out = io.BytesIO()
-    with av.open(out, "w", format="ogg") as box:
-        stream = box.add_stream("libopus", rate=16000, layout="mono")
-        tone = (np.sin(np.arange(16000 * seconds) / 8) * 4000).astype("int16")
-        frame = av.AudioFrame.from_ndarray(tone[None], format="s16", layout="mono")
-        frame.sample_rate = 16000
-        box.mux(stream.encode(frame))
-        box.mux(stream.encode(None))
-    return out.getvalue()
 
 
 @pytest.fixture

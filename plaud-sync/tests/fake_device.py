@@ -40,6 +40,23 @@ def make_ogg(pages: int = 40) -> bytes:
     return out
 
 
+def speech_file(seconds: int) -> bytes:
+    import io
+
+    import av
+    import numpy as np
+
+    out = io.BytesIO()
+    with av.open(out, "w", format="ogg") as box:
+        stream = box.add_stream("libopus", rate=16000, layout="mono")
+        tone = (np.sin(np.arange(16000 * seconds) / 8) * 4000).astype("int16")
+        frame = av.AudioFrame.from_ndarray(tone[None], format="s16", layout="mono")
+        frame.sample_rate = 16000
+        box.mux(stream.encode(frame))
+        box.mux(stream.encode(None))
+    return out.getvalue()
+
+
 def encrypt_recording(audio: bytes, public_pem: str) -> bytes:
     key, nonce = os.urandom(32), os.urandom(12)
     header = bytearray(512)

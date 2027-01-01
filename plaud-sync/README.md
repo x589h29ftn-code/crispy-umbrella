@@ -54,7 +54,7 @@ Het programma wist nooit iets op de recorder. Het zet daar alleen de klok gelijk
 ## Ontwikkelen
 
 ```
-pip install bleak cryptography faster-whisper pywebview send2trash pytest playwright
+pip install -e . pytest playwright
 python -m pytest
 python -m plaud_sync
 ```
